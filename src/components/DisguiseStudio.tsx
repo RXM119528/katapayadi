@@ -10,6 +10,7 @@ import {
   Lock,
   Pencil,
   Printer,
+  Share2,
   Shuffle,
   SlidersHorizontal,
   Sparkles,
@@ -111,6 +112,8 @@ export function DisguiseStudio({
   const [showXray, setShowXray] = useState(true);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [puzzleCopied, setPuzzleCopied] = useState(false);
+  const [hoveredCell, setHoveredCell] = useState<{ char: string; digit: string } | null>(null);
 
   const [customOverrides, setCustomOverrides] = useState<Record<string, string>>({});
   const [activeSlotId, setActiveSlotId] = useState<string | null>(null);
@@ -196,6 +199,31 @@ export function DisguiseStudio({
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       // Clipboard unavailable in restricted contexts
+    }
+  };
+
+  const handleCopyMiniPuzzle = async () => {
+    if (!resolvedPlainText) return;
+    const singleLine = resolvedPlainText.replace(/\n+/g, ' / ');
+    const shiftNote =
+      config.tableShift !== 0 ? ` (Hint: table rotated +${config.tableShift})` : '';
+    const modeNote =
+      config.mode === 'natural'
+        ? 'use only the 1st consonant of each word'
+        : 'cross out vowels (A E I O U Y) and map every consonant';
+    const puzzle = [
+      `Can you decode my 683 CE Katapayadi code?`,
+      `"${singleLine}"${shiftNote}`,
+      ``,
+      `Rule: ${modeNote} using 2 alphabetical rows (1–9, 0).`,
+      `Decode it or disguise your own number: https://rxm119528.github.io/katapayadi/`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(puzzle);
+      setPuzzleCopied(true);
+      window.setTimeout(() => setPuzzleCopied(false), 2000);
+    } catch {
+      // Clipboard unavailable
     }
   };
 
@@ -599,7 +627,16 @@ export function DisguiseStudio({
                         >
                           <div className="flex items-baseline gap-0.5 text-lg font-semibold tracking-wide">
                             {letters.map((l, li) => (
-                              <span key={li} className="flex flex-col items-center">
+                              <span
+                                key={li}
+                                onMouseEnter={() => {
+                                  if (l.role === 'digit' && l.digit !== undefined) {
+                                    setHoveredCell({ char: l.char.toUpperCase(), digit: l.digit });
+                                  }
+                                }}
+                                onMouseLeave={() => setHoveredCell(null)}
+                                className="flex flex-col items-center rounded px-0.5 transition hover:bg-amber-500/15"
+                              >
                                 <span
                                   className={
                                     l.role === 'digit'
@@ -721,7 +758,17 @@ export function DisguiseStudio({
               className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-bold text-stone-950 transition hover:bg-amber-400 disabled:opacity-50"
             >
               {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              {copied ? 'Copied Clean Text' : 'Copy Disguised Text'}
+              {copied ? 'Copied Clean Text' : 'Copy Text'}
+            </button>
+            <button
+              type="button"
+              disabled={!resolvedPlainText}
+              onClick={handleCopyMiniPuzzle}
+              title="Copy a shareable mini-puzzle for LinkedIn comments, Slack, or friends"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50"
+            >
+              {puzzleCopied ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Share2 className="h-3.5 w-3.5" />}
+              {puzzleCopied ? 'Puzzle Copied!' : 'Copy Mini-Puzzle'}
             </button>
             <button
               type="button"
@@ -744,8 +791,13 @@ export function DisguiseStudio({
         </section>
       </div>
 
-      {/* Live 2-Row Reference Table */}
-      <ConsonantTable tableShift={config.tableShift} compact />
+      {/* Live 2-Row Reference Table (illuminates on letter hover!) */}
+      <ConsonantTable
+        tableShift={config.tableShift}
+        highlightDigit={hoveredCell?.digit ?? null}
+        highlightLetter={hoveredCell?.char ?? null}
+        compact
+      />
 
       {/* Compact Honest Note */}
       <p className="flex items-start gap-2 rounded-xl border border-stone-800/80 bg-stone-950/40 px-3.5 py-2.5 text-[11px] leading-relaxed text-stone-400">
