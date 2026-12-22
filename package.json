@@ -1,0 +1,32 @@
+{
+  "name": "katapayadi-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "683 CE Indian Katapayadi steganographic secret disguiser & interactive historical cipher studio — 100% offline, hand-decodable on paper",
+  "scripts": {
+    "dev": "vite --port 5174",
+    "build": "vite build && tsc --noEmit",
+    "preview": "vite preview --port 4173 --host 127.0.0.1",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lucide-react": "^0.479.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.14",
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tailwindcss": "^4.0.14",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2",
+    "vite-plugin-singlefile": "^2.2.0",
+    "vitest": "^3.0.8"
+  }
+}

@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background:
+      radial-gradient(circle at 20% -5%, rgba(245, 158, 11, 0.11), transparent 45%),
+      radial-gradient(circle at 85% 5%, rgba(217, 119, 6, 0.08), transparent 40%),
+      #120f0c;
+  }
+
+  .font-editorial {
+    font-family: Georgia, Cambria, "Times New Roman", Times, serif;
+  }
+}
+
+/* Crisp black-on-white heirloom print layout for the 1-Page Paper Decoder Card */
+@media print {
+  @page {
+    size: portrait;
+    margin: 0.45in;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-card {
+    display: block !important;
+    box-shadow: none !important;
+    border: 2px solid #1c1917 !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 20px !important;
+  }
+}
