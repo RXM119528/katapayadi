@@ -41,6 +41,10 @@ export interface SharedCipherConfig {
 }
 
 interface DisguiseStudioProps {
+  secretInput: string;
+  onSecretInputChange: (value: string) => void;
+  theme: DisguiseTheme;
+  onThemeChange: (theme: DisguiseTheme) => void;
   config: SharedCipherConfig;
   onConfigChange: (patch: Partial<SharedCipherConfig>) => void;
   onSendToDecoder: (disguisedText: string) => void;
@@ -60,13 +64,15 @@ const PRESETS: { label: string; value: string; format: InputFormat; mode: Encodi
 ];
 
 export function DisguiseStudio({
+  secretInput,
+  onSecretInputChange,
+  theme,
+  onThemeChange,
   config,
   onConfigChange,
   onSendToDecoder,
   onOpenPaperCard,
 }: DisguiseStudioProps) {
-  const [secretInput, setSecretInput] = useState('4165');
-  const [theme, setTheme] = useState<DisguiseTheme>('grocery');
   const [seed, setSeed] = useState(42);
   const [showXray, setShowXray] = useState(true);
   const [showProtection, setShowProtection] = useState(false);
@@ -243,7 +249,7 @@ export function DisguiseStudio({
               aria-label="Secret to disguise"
               rows={config.format === 'hex' ? 3 : 2}
               value={secretInput}
-              onChange={(e) => setSecretInput(e.target.value)}
+              onChange={(e) => onSecretInputChange(e.target.value)}
               spellCheck={false}
               autoComplete="off"
               placeholder={
@@ -290,7 +296,7 @@ export function DisguiseStudio({
                   key={p.label}
                   type="button"
                   onClick={() => {
-                    setSecretInput(p.value);
+                    onSecretInputChange(p.value);
                     onConfigChange({ format: p.format, mode: p.mode });
                   }}
                   className="rounded-lg border border-stone-800 bg-stone-900/70 px-2.5 py-1 text-xs font-medium text-stone-300 transition hover:border-amber-500/50 hover:text-amber-200"
@@ -455,7 +461,7 @@ export function DisguiseStudio({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTheme(t.id)}
+                onClick={() => onThemeChange(t.id)}
                 className={`rounded-xl border px-3 py-2 text-left transition ${
                   theme === t.id
                     ? 'border-amber-500 bg-amber-500/15 text-amber-100'

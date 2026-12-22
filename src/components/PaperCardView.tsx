@@ -48,16 +48,16 @@ export function PaperCardView({ config }: PaperCardViewProps) {
       {/* Heirloom Printable Card (styled cleanly for both screen preview AND @media print) */}
       <article className="print-only-card mx-auto max-w-2xl rounded-2xl border-2 border-stone-700 bg-[#faf7f0] p-6 text-stone-900 shadow-2xl sm:p-8">
         {/* Card Header */}
-        <header className="flex items-start justify-between border-b-2 border-stone-900 pb-4">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-stone-600">
+        <header className="flex items-start justify-between gap-4 border-b-2 border-stone-900 pb-4">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-stone-600">
               Offline Hand-Decoding Reference · Adapted From 683 CE Indian Katapayadi
             </p>
             <h1 className="mt-1 font-editorial text-2xl font-bold tracking-tight text-stone-950">
               KATAPAYADI PAPER DECODER CARD
             </h1>
           </div>
-          <div className="rounded-lg border-2 border-stone-900 px-2.5 py-1 text-right font-mono text-xs font-bold">
+          <div className="shrink-0 rounded-lg border-2 border-stone-900 px-2.5 py-1 text-right font-mono text-xs font-bold">
             <div>SHIFT: +{config.tableShift}</div>
             <div className="text-[10px] font-normal text-stone-600">
               {config.mode === 'dense' ? 'DENSE MODE' : 'NATURAL MODE'}

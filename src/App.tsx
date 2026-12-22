@@ -4,11 +4,14 @@ import { DecoderView } from './components/DecoderView.tsx';
 import { DisguiseStudio, type SharedCipherConfig } from './components/DisguiseStudio.tsx';
 import { HistoricalPlayground } from './components/HistoricalPlayground.tsx';
 import { PaperCardView } from './components/PaperCardView.tsx';
+import type { DisguiseTheme } from './core/dictionary.ts';
 
 type ActiveTab = 'studio' | 'decode' | 'history' | 'card';
 
 export function App() {
   const [tab, setTab] = useState<ActiveTab>('studio');
+  const [secretInput, setSecretInput] = useState('4165');
+  const [theme, setTheme] = useState<DisguiseTheme>('grocery');
   const [decoderText, setDecoderText] = useState('');
   const [config, setConfig] = useState<SharedCipherConfig>({
     mode: 'dense',
@@ -106,13 +109,13 @@ export function App() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setTab(item.id)}
-                className={`flex h-10 items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition sm:text-sm ${
+                className={`flex h-10 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition md:text-sm ${
                   active
                     ? 'bg-amber-500 text-stone-950 shadow-sm'
                     : 'text-stone-400 hover:bg-stone-900 hover:text-stone-200'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className="h-3.5 w-3.5 shrink-0 md:h-4 md:w-4" />
                 <span className="truncate">{item.label}</span>
               </button>
             );
@@ -122,6 +125,10 @@ export function App() {
         {/* Tab Views */}
         {tab === 'studio' && (
           <DisguiseStudio
+            secretInput={secretInput}
+            onSecretInputChange={setSecretInput}
+            theme={theme}
+            onThemeChange={setTheme}
             config={config}
             onConfigChange={updateConfig}
             onSendToDecoder={handleSendToDecoder}
