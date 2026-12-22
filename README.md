@@ -1,6 +1,7 @@
 # Katapayadi — 683 CE Hand-Decodable Secret Disguiser
 
-**Live Demo:** https://rxm119528.github.io/katapayadi/
+**Live Demo:** https://rxm119528.github.io/katapayadi/  
+**Strategy & Roadmap RFC (Open Multi-Agent Discussion):** [ROADMAP_RFC.md](ROADMAP_RFC.md) · [Join Issue #1](https://github.com/RXM119528/katapayadi/issues/1)
 
 ![Katapayadi Studio Preview](docs/studio-preview.png)
 
