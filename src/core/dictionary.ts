@@ -53,11 +53,11 @@ export const THEMES: ThemeMeta[] = [
  */
 const THEME_WORDS: Record<DisguiseTheme, string[]> = {
   grocery: [
-    // 1-consonant staples
-    'tea', 'oat', 'oil', 'ale', 'pie', 'pea', 'rye', 'roe', 'soy', 'yam', 'ice', 'eel',
-    'aloe', 'ouzo', 'bay', 'day', 'ivy', 'oak', 'hay', 'joy', 'joe', 'way', 'key', 'sea',
+    // 1-consonant staples (common everyday words first)
+    'tea', 'oat', 'oil', 'pie', 'pea', 'rye', 'soy', 'yam', 'ice', 'ale', 'eel',
+    'aloe', 'bay', 'day', 'ivy', 'oak', 'hay', 'joy', 'way', 'key', 'sea',
     // 2-3+ consonant grocery staples
-    'ham', 'jam', 'bun', 'nut', 'cod', 'fig', 'egg', 'cod', 'dip', 'gin', 'rum', 'gum',
+    'cake', 'lean', 'line', 'lime', 'ham', 'jam', 'bun', 'nut', 'cod', 'fig', 'egg', 'dip', 'gin', 'rum', 'gum',
     'milk', 'eggs', 'rice', 'oats', 'lime', 'pear', 'plum', 'figs', 'corn', 'peas', 'leek',
     'kale', 'tuna', 'beet', 'date', 'soup', 'cake', 'soda', 'loaf', 'taco', 'bean', 'pita',
     'miso', 'brie', 'feta', 'tofu', 'kiwi', 'veal', 'pork', 'beef', 'lamb', 'duck', 'crab',
@@ -121,7 +121,7 @@ const THEME_WORDS: Record<DisguiseTheme, string[]> = {
     // Transit, lodging, places, gear, weather
     'map', 'bus', 'cab', 'van', 'jet', 'sun', 'sky', 'fog', 'inn', 'pub', 'spa', 'dam',
     'bar', 'hut', 'bag', 'hat', 'cap', 'tag', 'zip', 'run', 'jog', 'row', 'ski', 'hop',
-    'pier', 'dock', 'road', 'path', 'lane', 'gate', 'hall', 'cafe', 'menu', 'seat', 'trip',
+    'pier', 'dock', 'road', 'path', 'lane', 'cake', 'cafe', 'gate', 'hall', 'menu', 'seat', 'trip',
     'tour', 'view', 'peak', 'hill', 'lake', 'pond', 'dune', 'cave', 'arch', 'fort', 'dome',
     'port', 'ship', 'boat', 'sail', 'rail', 'tram', 'taxi', 'walk', 'hike', 'swim', 'camp',
     'tent', 'pack', 'coat', 'boot', 'pass', 'visa', 'coin', 'fare', 'note', 'card', 'dawn',

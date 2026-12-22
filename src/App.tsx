@@ -10,15 +10,15 @@ type ActiveTab = 'studio' | 'decode' | 'history' | 'card';
 
 export function App() {
   const [tab, setTab] = useState<ActiveTab>('studio');
-  const [secretInput, setSecretInput] = useState('4165');
-  const [theme, setTheme] = useState<DisguiseTheme>('grocery');
+  const [secretInput, setSecretInput] = useState('2891');
+  const [theme, setTheme] = useState<DisguiseTheme>('travel');
   const [decoderText, setDecoderText] = useState('');
   const [config, setConfig] = useState<SharedCipherConfig>({
     mode: 'dense',
     format: 'digits',
     tableShift: 0,
     keyDigits: '',
-    useCheckDigits: true,
+    useCheckDigits: false,
   });
 
   const updateConfig = (patch: Partial<SharedCipherConfig>) => {

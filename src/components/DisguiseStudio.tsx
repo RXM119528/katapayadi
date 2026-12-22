@@ -8,8 +8,10 @@ import {
   Eye,
   EyeOff,
   Lock,
+  Pencil,
   Printer,
   Shuffle,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -51,15 +53,47 @@ interface DisguiseStudioProps {
   onOpenPaperCard: () => void;
 }
 
-const PRESETS: { label: string; value: string; format: InputFormat; mode: EncodingMode }[] = [
-  { label: '4-Digit PIN (4165)', value: '4165', format: 'digits', mode: 'dense' },
-  { label: 'Safe Combo (849201)', value: '849201', format: 'digits', mode: 'dense' },
-  { label: 'Short Note (meet9pm)', value: 'meet9pm', format: 'text', mode: 'natural' },
+const PRESETS: {
+  label: string;
+  value: string;
+  format: InputFormat;
+  mode: EncodingMode;
+  theme: DisguiseTheme;
+  useCheckDigits: boolean;
+  openAdvanced?: boolean;
+}[] = [
   {
-    label: '128-Bit Recovery Key',
+    label: '2891 (4-digit PIN)',
+    value: '2891',
+    format: 'digits',
+    mode: 'dense',
+    theme: 'travel',
+    useCheckDigits: false,
+  },
+  {
+    label: '4165 (Grocery PIN)',
+    value: '4165',
+    format: 'digits',
+    mode: 'dense',
+    theme: 'grocery',
+    useCheckDigits: false,
+  },
+  {
+    label: '849201 (6-digit code)',
+    value: '849201',
+    format: 'digits',
+    mode: 'dense',
+    theme: 'poem',
+    useCheckDigits: false,
+  },
+  {
+    label: '128-Bit Key (Advanced)',
     value: '9f86d081884c7d659a2feaa0c55ad015',
     format: 'hex',
     mode: 'natural',
+    theme: 'recipe',
+    useCheckDigits: true,
+    openAdvanced: true,
   },
 ];
 
@@ -75,10 +109,9 @@ export function DisguiseStudio({
 }: DisguiseStudioProps) {
   const [seed, setSeed] = useState(42);
   const [showXray, setShowXray] = useState(true);
-  const [showProtection, setShowProtection] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // User word overrides by slot id
   const [customOverrides, setCustomOverrides] = useState<Record<string, string>>({});
   const [activeSlotId, setActiveSlotId] = useState<string | null>(null);
   const [customWordInput, setCustomWordInput] = useState('');
@@ -93,7 +126,6 @@ export function DisguiseStudio({
     [rawSecretDigits, config.keyDigits],
   );
 
-  // Reset slot overrides whenever structural inputs change
   useEffect(() => {
     setCustomOverrides({});
     setActiveSlotId(null);
@@ -145,6 +177,17 @@ export function DisguiseStudio({
 
   const customWordValid = Boolean(activeSlot && customWordDigits === activeSlot.digits);
 
+  // Build concise inline 3-step pencil decode preview for the first line
+  const firstLineWords = useMemo(() => {
+    const firstLine = resolvedLines[0] ?? [];
+    return firstLine.map((slot, idx) => {
+      const display = formatSlotWord(slot.word, idx === 0, theme);
+      const letters = annotateWord(display, config.mode, config.tableShift);
+      const kept = letters.filter((l) => l.role === 'digit');
+      return { display, letters, kept };
+    });
+  }, [resolvedLines, theme, config.mode, config.tableShift]);
+
   const handleCopy = async () => {
     if (!resolvedPlainText) return;
     try {
@@ -152,7 +195,7 @@ export function DisguiseStudio({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard may be unavailable in restricted contexts
+      // Clipboard unavailable in restricted contexts
     }
   };
 
@@ -163,132 +206,69 @@ export function DisguiseStudio({
   };
 
   const isPureMode = config.tableShift === 0 && !config.keyDigits.trim();
+  const hasAdvancedActive =
+    config.format !== 'digits' ||
+    config.mode !== 'dense' ||
+    config.useCheckDigits ||
+    config.tableShift !== 0 ||
+    Boolean(config.keyDigits);
   const activeThemeMeta = THEMES.find((t) => t.id === theme) ?? THEMES[0]!;
 
   return (
     <div className="space-y-5">
-      {/* Honest Steganography vs Encryption Banner */}
-      <div
-        className={`flex items-start gap-3 rounded-2xl border p-3.5 text-xs ${
-          isPureMode
-            ? 'border-amber-500/35 bg-amber-950/25 text-amber-100/90'
-            : 'border-emerald-500/35 bg-emerald-950/25 text-emerald-100/90'
-        }`}
-      >
-        {isPureMode ? (
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-        ) : (
-          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-        )}
-        <div className="leading-relaxed">
-          {isPureMode ? (
-            <>
-              <strong className="text-amber-200">Pure Katapayadi Mode (Steganography):</strong>{' '}
-              Hides the <em>existence</em> of your secret in plain sight, not its content if someone
-              knows you used Katapayadi. Great for PINs, locker/gate codes, or wrapping already
-              encrypted data—or add a{' '}
-              <button
-                type="button"
-                onClick={() => setShowProtection(true)}
-                className="font-semibold text-amber-300 underline underline-offset-2 hover:text-amber-200"
-              >
-                Personal Paper Shift
-              </button>{' '}
-              below.
-            </>
-          ) : (
-            <>
-              <strong className="text-emerald-200">Personal Paper Protection Active:</strong>{' '}
-              {config.tableShift !== 0 && `Table shifted +${config.tableShift}`}
-              {config.tableShift !== 0 && config.keyDigits && ' + '}
-              {config.keyDigits && `Mod-10 key (${config.keyDigits.length} digits)`}. Still 100%
-              decodable by hand—remember to print or note your personal decoder card!
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Main Split-Pane Studio */}
+      {/* Main Split-Pane Studio (Simple by Default) */}
       <div className="grid gap-5 lg:grid-cols-12">
-        {/* LEFT PANE: Secret Input & Settings */}
+        {/* LEFT PANE: Simple Secret Input + Collapsible Advanced Drawer */}
         <section className="space-y-4 rounded-2xl border border-stone-800 bg-[#1a1511] p-5 lg:col-span-5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-stone-100">1. Enter Your Secret</h2>
-            <span className="rounded-full border border-stone-700 bg-stone-900 px-2.5 py-0.5 text-[11px] font-medium text-emerald-400">
-              100% Offline
+            <div>
+              <h2 className="text-base font-bold text-stone-100">1. Type Any Number</h2>
+              <p className="text-xs text-stone-400">
+                Try a fake PIN or favorite year—everything stays in your browser.
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+              Offline
             </span>
           </div>
 
-          {/* Input Format Tabs */}
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-stone-800 bg-stone-950/70 p-1">
-            {(
-              [
-                { id: 'digits', label: 'PIN / Code' },
-                { id: 'text', label: 'Short Text' },
-                { id: 'hex', label: 'Hex / Key' },
-              ] as const
-            ).map((fmt) => (
-              <button
-                key={fmt.id}
-                type="button"
-                onClick={() => onConfigChange({ format: fmt.id })}
-                className={`rounded-lg py-1.5 text-xs font-semibold transition ${
-                  config.format === fmt.id
-                    ? 'bg-amber-500 text-stone-950 shadow-sm'
-                    : 'text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                {fmt.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Secret Input Field */}
           <div className="space-y-2">
-            <textarea
-              aria-label="Secret to disguise"
-              rows={config.format === 'hex' ? 3 : 2}
-              value={secretInput}
-              onChange={(e) => onSecretInputChange(e.target.value)}
-              spellCheck={false}
-              autoComplete="off"
-              placeholder={
-                config.format === 'digits'
-                  ? 'e.g. 4165 or 849201'
-                  : config.format === 'hex'
+            {config.format === 'digits' ? (
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label="Secret number to disguise"
+                value={secretInput}
+                onChange={(e) => onSecretInputChange(e.target.value)}
+                spellCheck={false}
+                autoComplete="off"
+                placeholder="e.g. 2891"
+                className="h-14 w-full rounded-xl border border-stone-700/90 bg-stone-950/80 px-4 font-mono text-2xl font-bold tracking-[0.22em] text-amber-200 placeholder:font-sans placeholder:text-base placeholder:tracking-normal placeholder:text-stone-600 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+              />
+            ) : (
+              <textarea
+                aria-label="Secret to disguise"
+                rows={config.format === 'hex' ? 3 : 2}
+                value={secretInput}
+                onChange={(e) => onSecretInputChange(e.target.value)}
+                spellCheck={false}
+                autoComplete="off"
+                placeholder={
+                  config.format === 'hex'
                     ? 'e.g. 9f86d081884c7d659a2feaa0c55ad015'
                     : 'e.g. meet9pm'
-              }
-              className="w-full rounded-xl border border-stone-700/90 bg-stone-950/80 px-3.5 py-2.5 font-mono text-base text-amber-100 placeholder:text-stone-600 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
-            />
-
-            {inputError ? (
-              <p className="text-xs text-rose-400">{inputError}</p>
-            ) : (
-              rawSecretDigits && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-400">
-                  <span>
-                    Digit stream:{' '}
-                    <span className="font-mono text-stone-200">
-                      {rawSecretDigits.length > 26
-                        ? `${rawSecretDigits.slice(0, 24)}… (${rawSecretDigits.length} digits)`
-                        : rawSecretDigits}
-                    </span>
-                  </span>
-                  {config.useCheckDigits && (
-                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[11px] text-emerald-300">
-                      +Luhn Check
-                    </span>
-                  )}
-                </div>
-              )
+                }
+                className="w-full rounded-xl border border-stone-700/90 bg-stone-950/80 px-3.5 py-2.5 font-mono text-base text-amber-100 placeholder:text-stone-600 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+              />
             )}
+
+            {inputError && <p className="text-xs text-rose-400">{inputError}</p>}
           </div>
 
-          {/* Quick Presets */}
+          {/* Quick 1-Click Presets */}
           <div className="space-y-1.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-              Try a sample
+              Quick examples
             </span>
             <div className="flex flex-wrap gap-1.5">
               {PRESETS.map((p) => (
@@ -297,7 +277,13 @@ export function DisguiseStudio({
                   type="button"
                   onClick={() => {
                     onSecretInputChange(p.value);
-                    onConfigChange({ format: p.format, mode: p.mode });
+                    onThemeChange(p.theme);
+                    onConfigChange({
+                      format: p.format,
+                      mode: p.mode,
+                      useCheckDigits: p.useCheckDigits,
+                    });
+                    if (p.openAdvanced) setShowAdvanced(true);
                   }}
                   className="rounded-lg border border-stone-800 bg-stone-900/70 px-2.5 py-1 text-xs font-medium text-stone-300 transition hover:border-amber-500/50 hover:text-amber-200"
                 >
@@ -307,115 +293,194 @@ export function DisguiseStudio({
             </div>
           </div>
 
-          {/* Encoding Mode Selector */}
-          <div className="space-y-2 border-t border-stone-800/80 pt-4">
-            <span className="text-xs font-semibold text-stone-300">Encoding Density Mode</span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => onConfigChange({ mode: 'dense' })}
-                className={`rounded-xl border p-3 text-left transition ${
-                  config.mode === 'dense'
-                    ? 'border-amber-500/70 bg-amber-500/10'
-                    : 'border-stone-800 bg-stone-950/50 hover:border-stone-700'
-                }`}
-              >
-                <p className="text-xs font-bold text-stone-100">Dense Mode</p>
-                <p className="mt-0.5 text-[11px] text-stone-400">
-                  Every consonant = 1 digit. Best for 4–12 digit PINs.
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => onConfigChange({ mode: 'natural' })}
-                className={`rounded-xl border p-3 text-left transition ${
-                  config.mode === 'natural'
-                    ? 'border-amber-500/70 bg-amber-500/10'
-                    : 'border-stone-800 bg-stone-950/50 hover:border-stone-700'
-                }`}
-              >
-                <p className="text-xs font-bold text-stone-100">Natural Mode</p>
-                <p className="mt-0.5 text-[11px] text-stone-400">
-                  1st consonant/word + per-line check. Best for long keys.
-                </p>
-              </button>
+          {/* Instant 3-Step "How to Decode With a Pencil" Walkthrough */}
+          {firstLineWords.length > 0 && (
+            <div className="rounded-xl border border-amber-500/25 bg-stone-950/70 p-3.5 text-xs">
+              <p className="flex items-center gap-1.5 font-bold text-amber-300">
+                <Pencil className="h-3.5 w-3.5" />
+                How to decode {resolvedLines.length > 1 ? 'Line 1 ' : ''}with a pencil later:
+              </p>
+              <ol className="mt-2 space-y-1.5 text-stone-300">
+                <li>
+                  <strong className="text-stone-100">1. Cross out vowels</strong> (
+                  <span className="font-mono text-stone-400">A E I O U Y</span>):{' '}
+                  <span className="ml-1 inline-flex flex-wrap gap-1.5 font-mono">
+                    {firstLineWords.map((w, wi) => (
+                      <span key={wi}>
+                        {w.letters.map((l, li) =>
+                          l.role === 'digit' ? (
+                            <strong key={li} className="text-amber-300">
+                              {l.char.toUpperCase()}
+                            </strong>
+                          ) : (
+                            <span key={li} className="text-stone-600 line-through">
+                              {l.char.toLowerCase()}
+                            </span>
+                          ),
+                        )}
+                      </span>
+                    ))}
+                  </span>
+                </li>
+                <li>
+                  <strong className="text-stone-100">2. Match letters in the 2-row table</strong>{' '}
+                  below →{' '}
+                  <span className="font-mono font-bold text-emerald-300">
+                    {firstLineWords
+                      .flatMap((w) => w.kept.map((k) => `${k.char.toUpperCase()}=${k.digit}`))
+                      .join(' · ')}
+                  </span>
+                </li>
+                <li>
+                  <strong className="text-stone-100">3. Done!</strong>{' '}
+                  {isPureMode
+                    ? 'You only need the disguised words + the 2-row alphabet.'
+                    : `Using your personal Shift +${config.tableShift}${config.keyDigits ? ` & Mod-10 key` : ''}.`}
+                </li>
+              </ol>
             </div>
+          )}
 
-            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-stone-800/80 bg-stone-950/50 px-3 py-2 text-xs">
-              <span className="text-stone-300">
-                Add Mod-10 (Luhn) typo check digit{config.mode === 'natural' ? 's (per line)' : ''}
-              </span>
-              <input
-                type="checkbox"
-                checked={config.useCheckDigits}
-                onChange={(e) => onConfigChange({ useCheckDigits: e.target.checked })}
-                className="h-4 w-4 accent-amber-500"
-              />
-            </label>
-          </div>
-
-          {/* Collapsible Personal Paper Protection */}
+          {/* Collapsible Advanced Options (Everything Power-User Lives Here) */}
           <div className="rounded-xl border border-stone-800 bg-stone-950/50">
             <button
               type="button"
-              onClick={() => setShowProtection((s) => !s)}
+              onClick={() => setShowAdvanced((s) => !s)}
               className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-semibold text-stone-200"
             >
               <span className="flex items-center gap-2">
-                <Lock className="h-3.5 w-3.5 text-amber-400" />
-                Personal Paper Protection (Optional)
+                <SlidersHorizontal className="h-3.5 w-3.5 text-amber-400" />
+                Advanced Options
+                {hasAdvancedActive && (
+                  <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                    Active
+                  </span>
+                )}
               </span>
-              {showProtection ? (
+              {showAdvanced ? (
                 <ChevronUp className="h-4 w-4 text-stone-400" />
               ) : (
                 <ChevronDown className="h-4 w-4 text-stone-400" />
               )}
             </button>
 
-            {showProtection && (
-              <div className="space-y-3 border-t border-stone-800 px-3.5 py-3 text-xs">
+            {showAdvanced && (
+              <div className="space-y-4 border-t border-stone-800 px-3.5 py-3.5 text-xs">
+                {/* Input Format */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="table-shift" className="font-medium text-stone-300">
-                      Rotate 2-Row Consonant Table
-                    </label>
-                    <span className="font-mono font-bold text-amber-300">
-                      +{config.tableShift}
-                    </span>
+                  <span className="font-semibold text-stone-300">Secret Format</span>
+                  <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-stone-800 bg-stone-950 p-1">
+                    {(
+                      [
+                        { id: 'digits', label: 'PIN / Digits' },
+                        { id: 'text', label: 'Short Text' },
+                        { id: 'hex', label: 'Hex / Key' },
+                      ] as const
+                    ).map((fmt) => (
+                      <button
+                        key={fmt.id}
+                        type="button"
+                        onClick={() => onConfigChange({ format: fmt.id })}
+                        className={`rounded-md py-1 text-[11px] font-semibold transition ${
+                          config.format === fmt.id
+                            ? 'bg-amber-500 text-stone-950'
+                            : 'text-stone-400 hover:text-stone-200'
+                        }`}
+                      >
+                        {fmt.label}
+                      </button>
+                    ))}
                   </div>
-                  <input
-                    id="table-shift"
-                    type="range"
-                    min={0}
-                    max={9}
-                    value={config.tableShift}
-                    onChange={(e) => onConfigChange({ tableShift: Number(e.target.value) })}
-                    className="w-full accent-amber-500"
-                  />
-                  <p className="text-[11px] text-stone-500">
-                    Your printed Paper Decoder Card updates automatically with this shifted table.
-                  </p>
                 </div>
 
+                {/* Density Mode */}
                 <div className="space-y-1.5">
-                  <label htmlFor="digit-key" className="font-medium text-stone-300">
-                    Personal Mod-10 Digit Key (Vigenère Shift)
-                  </label>
+                  <span className="font-semibold text-stone-300">Encoding Mode</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onConfigChange({ mode: 'dense' })}
+                      className={`rounded-lg border p-2 text-left transition ${
+                        config.mode === 'dense'
+                          ? 'border-amber-500/70 bg-amber-500/10'
+                          : 'border-stone-800 bg-stone-950/60 hover:border-stone-700'
+                      }`}
+                    >
+                      <p className="font-bold text-stone-100">Dense</p>
+                      <p className="text-[10px] text-stone-400">Every consonant = 1 digit</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onConfigChange({ mode: 'natural' })}
+                      className={`rounded-lg border p-2 text-left transition ${
+                        config.mode === 'natural'
+                          ? 'border-amber-500/70 bg-amber-500/10'
+                          : 'border-stone-800 bg-stone-950/60 hover:border-stone-700'
+                      }`}
+                    >
+                      <p className="font-bold text-stone-100">Natural</p>
+                      <p className="text-[10px] text-stone-400">1st consonant/word (long keys)</p>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Luhn Check Digit */}
+                <label className="flex cursor-pointer items-center justify-between rounded-lg border border-stone-800 bg-stone-950/60 px-3 py-2">
+                  <span className="text-stone-300">
+                    Add Mod-10 typo check digit{config.mode === 'natural' ? ' (per line)' : ''}
+                  </span>
                   <input
-                    id="digit-key"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={12}
-                    value={config.keyDigits}
-                    onChange={(e) =>
-                      onConfigChange({ keyDigits: e.target.value.replace(/\D/g, '') })
-                    }
-                    placeholder="Optional digits, e.g. 314"
-                    className="h-9 w-full rounded-lg border border-stone-700 bg-stone-900 px-3 font-mono text-sm text-amber-100 placeholder:font-sans placeholder:text-xs placeholder:text-stone-500 outline-none focus:border-amber-500"
+                    type="checkbox"
+                    checked={config.useCheckDigits}
+                    onChange={(e) => onConfigChange({ useCheckDigits: e.target.checked })}
+                    className="h-4 w-4 accent-amber-500"
                   />
-                  <p className="text-[11px] text-stone-500">
-                    Adds each key digit (mod 10) before disguising; subtract on paper when decoding.
+                </label>
+
+                {/* Personal Paper Protection */}
+                <div className="space-y-2.5 border-t border-stone-800 pt-3">
+                  <p className="flex items-center gap-1.5 font-semibold text-amber-300">
+                    <Lock className="h-3.5 w-3.5" />
+                    Make Your Own Private Table (Optional)
                   </p>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label htmlFor="table-shift" className="text-stone-300">
+                        Rotate 2-Row Table
+                      </label>
+                      <span className="font-mono font-bold text-amber-300">
+                        +{config.tableShift}
+                      </span>
+                    </div>
+                    <input
+                      id="table-shift"
+                      type="range"
+                      min={0}
+                      max={9}
+                      value={config.tableShift}
+                      onChange={(e) => onConfigChange({ tableShift: Number(e.target.value) })}
+                      className="w-full accent-amber-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="digit-key" className="text-stone-300">
+                      Personal Mod-10 Digit Key (Vigenère Shift)
+                    </label>
+                    <input
+                      id="digit-key"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={12}
+                      value={config.keyDigits}
+                      onChange={(e) =>
+                        onConfigChange({ keyDigits: e.target.value.replace(/\D/g, '') })
+                      }
+                      placeholder="Optional digits, e.g. 314"
+                      className="h-9 w-full rounded-lg border border-stone-700 bg-stone-900 px-3 font-mono text-xs text-amber-100 placeholder:font-sans placeholder:text-stone-500 outline-none focus:border-amber-500"
+                    />
+                  </div>
                 </div>
               </div>
             )}
@@ -426,9 +491,9 @@ export function DisguiseStudio({
         <section className="flex flex-col space-y-4 rounded-2xl border border-stone-800 bg-[#1a1511] p-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-stone-100">2. Craft Your Disguise</h2>
+              <h2 className="text-base font-bold text-stone-100">2. Your Disguised Words</h2>
               <p className="text-xs text-stone-400">
-                Click any word to swap alternatives that encode the exact same digits.
+                Pick a style, shuffle, or click any word to swap it for another match.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -488,11 +553,10 @@ export function DisguiseStudio({
 
             {resolvedLines.length === 0 ? (
               <div className="py-10 text-center text-sm text-stone-500">
-                Enter a secret on the left to generate a disguised {activeThemeMeta.name.toLowerCase()}.
+                Type a number on the left to disguise it as a {activeThemeMeta.name.toLowerCase()}.
               </div>
             ) : !showXray ? (
-              /* Clean Innocent Preview */
-              <div className="space-y-2 py-2 font-editorial text-lg leading-relaxed text-stone-100">
+              <div className="space-y-2 py-2 font-editorial text-xl leading-relaxed text-stone-100">
                 {resolvedLines.map((line, lineIdx) => (
                   <p key={lineIdx}>
                     {activeThemeMeta.linePrefix}
@@ -503,12 +567,11 @@ export function DisguiseStudio({
                 ))}
               </div>
             ) : (
-              /* Interactive Lego-Brick X-Ray View */
               <div className="space-y-3">
                 {resolvedLines.map((line, lineIdx) => (
                   <div key={lineIdx} className="flex flex-wrap items-start gap-2">
                     {config.mode === 'natural' && (
-                      <span className="mt-2 w-6 shrink-0 font-mono text-[11px] text-stone-500">
+                      <span className="mt-2.5 w-6 shrink-0 font-mono text-[11px] text-stone-500">
                         L{lineIdx + 1}
                       </span>
                     )}
@@ -526,7 +589,7 @@ export function DisguiseStudio({
                             setCustomWordInput('');
                           }}
                           title={`Encodes "${slot.digits}" — click to swap word`}
-                          className={`group rounded-xl border px-3 py-2 text-left transition ${
+                          className={`group rounded-xl border px-3.5 py-2 text-left transition ${
                             isSelected
                               ? 'border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/30'
                               : slot.isCheckDigitSlot
@@ -534,7 +597,7 @@ export function DisguiseStudio({
                                 : 'border-stone-800 bg-stone-900/70 hover:border-amber-500/60'
                           }`}
                         >
-                          <div className="flex items-baseline gap-0.5 text-base font-semibold tracking-wide">
+                          <div className="flex items-baseline gap-0.5 text-lg font-semibold tracking-wide">
                             {letters.map((l, li) => (
                               <span key={li} className="flex flex-col items-center">
                                 <span
@@ -617,7 +680,6 @@ export function DisguiseStudio({
                   ))}
                 </div>
 
-                {/* Type Your Own Custom Word */}
                 <div className="mt-3 flex gap-2 border-t border-stone-800 pt-2.5">
                   <input
                     type="text"
@@ -667,7 +729,7 @@ export function DisguiseStudio({
               onClick={() => onSendToDecoder(resolvedPlainText)}
               className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-stone-700 bg-stone-900 px-3.5 text-xs font-semibold text-stone-200 transition hover:border-amber-500/50 hover:text-amber-200 disabled:opacity-50"
             >
-              Verify in Decoder
+              Test in Decoder
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
             <button
@@ -684,6 +746,17 @@ export function DisguiseStudio({
 
       {/* Live 2-Row Reference Table */}
       <ConsonantTable tableShift={config.tableShift} compact />
+
+      {/* Compact Honest Note */}
+      <p className="flex items-start gap-2 rounded-xl border border-stone-800/80 bg-stone-950/40 px-3.5 py-2.5 text-[11px] leading-relaxed text-stone-400">
+        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400/80" />
+        <span>
+          <strong className="text-stone-300">Note on security:</strong> Katapayadi is{' '}
+          <em>steganography</em> (hiding that a secret exists in plain sight), not strong
+          encryption. Use it for everyday PINs, gate/locker codes, or as a disguise over an
+          already-encrypted key—or rotate the table under <strong>Advanced Options</strong>.
+        </span>
+      </p>
     </div>
   );
 }

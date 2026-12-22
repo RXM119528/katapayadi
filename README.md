@@ -1,5 +1,7 @@
 # Katapayadi — 683 CE Hand-Decodable Secret Disguiser
 
+**Live Demo:** https://rxm119528.github.io/katapayadi/
+
 Hide PINs, locker/safe codes, short text, or 128-bit recovery keys inside ordinary **grocery lists, kitchen recipes, travel diaries, or short poems**—using a clean modern adaptation of India's 7th-century **Kaṭapayādi Saṅkhyā** phonetic cipher.
 
 **100% offline. Zero server. Decodable by hand with pencil and paper 50 years from now.**
