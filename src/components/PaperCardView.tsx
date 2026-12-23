@@ -2,7 +2,6 @@ import { Printer } from 'lucide-react';
 import { useState } from 'react';
 import { ALPHA36_CHARS, getTableColumns, wordToDigitsDense } from '../core/katapayadi.ts';
 import { CHECK_MULTIPLIERS, computeLineCheck, SINGLE_LINE } from '../core/paperFormat.ts';
-import { SHARE_THEME_MAP } from '../core/split2of3.ts';
 import { STANDARD_TABLE, tableShift } from '../core/tables.ts';
 import { PageSelect } from './TablePicker.tsx';
 import { PRIMARY } from './ui.tsx';
@@ -143,8 +142,7 @@ export function DecoderCard({
             </li>
             <li>One section is on both cards. Its words must be exactly the same.</li>
             <li>
-              You now have three sections: {SHARE_THEME_MAP.A.title}, {SHARE_THEME_MAP.B.title} and{' '}
-              {SHARE_THEME_MAP.C.title}. Turn each into digits and check it as in part 2. Each
+              You now have three different sections. Turn each into digits and check it as in part 2. Each
               section counts as one only line, even if it wraps.
             </li>
             <li>

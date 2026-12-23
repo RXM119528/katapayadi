@@ -1,5 +1,5 @@
-import { solveDisguise, type DisguiseSolution, type DisguiseTheme } from './dictionary.ts';
 import { decodeDisguisedText } from './katapayadi.ts';
+import { PAPER_LISTS, writeLines, type PaperListId } from './paperLists.ts';
 import { STANDARD_TABLE, tableShift } from './tables.ts';
 import { CHECK_LENGTH, computeLineCheck, SINGLE_LINE, verifyLineCheck } from './paperFormat.ts';
 
@@ -10,24 +10,18 @@ export const MIN_SPLIT_DIGITS = 3;
 export type ShareLabel = 'A' | 'B' | 'C';
 
 /**
- * The theme acts as the implicit label so no suspicious "Part A" heading
+ * The title acts as the implicit label so no suspicious "Part A" heading
  * needs to be printed on the disguised note. Both holders carrying the same part
  * receive identical words so they can visually compare their shared section first.
  */
-export const SHARE_THEME_MAP: Record<ShareLabel, { theme: DisguiseTheme; title: string }> = {
-  A: { theme: 'grocery', title: 'Weekend Market List' },
-  B: { theme: 'recipe', title: 'Sunday Pantry Soup' },
-  C: { theme: 'travel', title: 'Coastline Field Notes' },
-};
+const SHARE_LISTS: Record<ShareLabel, PaperListId> = { A: 'market', B: 'home', C: 'travel' };
 
 export interface SplitPart {
   label: ShareLabel;
-  theme: DisguiseTheme;
   title: string;
   digits: string; // raw share digits (without check digits)
   digitsWithCheck: string; // digits + two check digits
   disguisedText: string;
-  solution: DisguiseSolution;
 }
 
 export interface HolderBundle {
@@ -112,26 +106,11 @@ export function createSplit2of3(rawSecret: string, table = STANDARD_TABLE): Spli
   }
 
   const makePart = (label: ShareLabel, digits: string): SplitPart => {
-    const meta = SHARE_THEME_MAP[label];
+    const list = PAPER_LISTS.find((l) => l.id === SHARE_LISTS[label])!;
     const digitsWithCheck = digits + computeLineCheck(digits, { ...SINGLE_LINE, table });
-    const solution = solveDisguise({
-      digits: digitsWithCheck,
-      mode: 'dense',
-      theme: meta.theme,
-      tableShift: tableShift(table),
-      useCheckDigits: false, // check digits are already appended
-      seed: secureSeed(),
-    });
-    return {
-      label,
-      theme: meta.theme,
-      title: meta.title,
-      digits,
-      digitsWithCheck,
-      // One part is one line on paper, however many words it takes.
-      disguisedText: solution.plainText.replace(/\n/g, meta.theme === 'grocery' ? ', ' : ' '),
-      solution,
-    };
+    // One part is one line on paper, however many words it takes.
+    const [disguisedText] = writeLines([digitsWithCheck], list.id, secureSeed(), table);
+    return { label, title: list.title, digits, digitsWithCheck, disguisedText: disguisedText! };
   };
 
   // Short parts can hold the same digits by chance. Their words must still differ, or two

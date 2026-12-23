@@ -3,11 +3,8 @@ import {
   computeLuhnCheckDigit,
   wordToDigitNatural,
   wordToDigitsDense,
-  type BackupFormat,
   type EncodingMode,
 } from './katapayadi.ts';
-import { buildCheckedLines } from './paperFormat.ts';
-import { STANDARD_TABLE, tableShift } from './tables.ts';
 
 export type DisguiseTheme = 'grocery' | 'recipe' | 'travel' | 'poem';
 
@@ -540,42 +537,5 @@ export function solveDisguise(options: SolveOptions): DisguiseSolution {
     lines,
     encodedDigitsWithChecks: targetDigits,
     plainText: formatSolutionPlainText(lines, theme),
-  };
-}
-
-/**
- * Encodes a code for a printed sheet (no personal key,
- * two check digits per line that also cover the line's place, see paperFormat.ts).
- */
-export function solveDigitBookBackup(
-  rawDigits: string,
-  format: BackupFormat,
-  theme: DisguiseTheme,
-  seed = 42,
-  table = STANDARD_TABLE,
-): {
-  groups: string[];
-  lineTexts: string[];
-  plainText: string;
-} {
-  const groups = buildCheckedLines(rawDigits, format, table);
-  const lineTexts = groups.map((groupWithCheck, idx) => {
-    const sol = solveDisguise({
-      digits: groupWithCheck,
-      mode: 'dense',
-      theme,
-      tableShift: tableShift(table),
-      useCheckDigits: false, // check digits are already appended to each line
-      seed: seed + idx * 31,
-    });
-    return sol.slots
-      .map((s, si) => formatSlotWord(s.word, si === 0, theme))
-      .join(theme === 'grocery' ? ', ' : ' ');
-  });
-
-  return {
-    groups,
-    lineTexts,
-    plainText: lineTexts.join('\n'),
   };
 }
