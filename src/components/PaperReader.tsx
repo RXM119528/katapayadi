@@ -1,4 +1,4 @@
-import { useState, type ClipboardEvent } from 'react';
+import { useEffect, useState, type ClipboardEvent, type ReactNode } from 'react';
 import { solveDigitBookBackup } from '../core/dictionary.ts';
 import { secretToDigits } from '../core/katapayadi.ts';
 import {
@@ -8,13 +8,21 @@ import {
   readTypedPaper,
   parseTypedPaper,
   toCardDrafts,
-  typedTable,
+  typedPage,
   type CardDraft,
   type ReadResult,
 } from '../core/readPaper.ts';
-import { STANDARD_TABLE } from '../core/tables.ts';
-import { PageSelect } from './TablePicker.tsx';
-import { FIELD, LINK, Notice, PRIMARY, SECONDARY } from './ui.tsx';
+import { parseTableCode } from '../core/shuffledTable.ts';
+import { isShuffled, STANDARD_TABLE, type Table } from '../core/tables.ts';
+import { Steps } from './Steps.tsx';
+import {
+  NO_ANSWER,
+  PageQuestion,
+  TableCodeField,
+  tableFromAnswer,
+  type PageAnswer,
+} from './TablePicker.tsx';
+import { FIELD, Heading, LINK, Notice, Panel, PRIMARY, SECONDARY } from './ui.tsx';
 
 /** A made-up code with letters in it, so people can see that those work too. */
 const EXAMPLE_CODE = 'A3K9XM2P7Q';
@@ -30,47 +38,117 @@ interface PaperReaderProps {
    * Set right after printing. Then the code is compared instead of shown, and we already know
    * whether the paper is one sheet or split cards.
    */
-  check?: { code: string; split: boolean; table: number; onPassed: () => void };
+  check?: { code: string; split: boolean; table: Table; onPassed: () => void };
   /** Offered when someone types a code of their own instead of words from paper. */
   onSaveInstead?: (code: string) => void;
 }
 
+type Stage = 'words' | 'table' | 'result';
+const STAGE_NAMES = ['Type the words', 'Choose the table', 'See your code'];
+const STAGE_NUMBER: Record<Stage, number> = { words: 1, table: 2, result: 3 };
+const STAGE_HEADING: Record<Stage, string> = {
+  words: 'What words are on your paper?',
+  table: 'Which table does your paper need?',
+  result: 'Your code',
+};
+
+/** "Read a code from paper", with the same side panel as saving. */
+export function ReadView({ onSaveInstead }: { onSaveInstead: (code: string) => void }) {
+  const [stage, setStage] = useState<Stage>('words');
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [stage]);
+  return (
+    <div className="grid gap-8 md:grid-cols-[17rem_minmax(0,1fr)] md:gap-12">
+      <Steps names={STAGE_NAMES} current={STAGE_NUMBER[stage]} />
+      <Panel>
+        <Heading>{STAGE_HEADING[stage]}</Heading>
+        <PaperReader stage={stage} onStage={setStage} onSaveInstead={onSaveInstead} />
+      </Panel>
+    </div>
+  );
+}
+
 /** The only place in the app that turns words from paper back into a code. */
-export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
+export function PaperReader({
+  check,
+  onSaveInstead,
+  stage = 'words',
+  onStage = () => {},
+}: PaperReaderProps & { stage?: Stage; onStage?: (stage: Stage) => void }) {
   const [text, setText] = useState('');
   const [result, setResult] = useState<ReadResult | null>(null);
+  const [cardsResult, setCardsResult] = useState<ReturnType<typeof readTwoCards> | null>(null);
   const [notSplit, setNotSplit] = useState(false);
   const [cards, setCards] = useState<[CardDraft, CardDraft] | null>(
     check?.split ? [EMPTY_CARD, EMPTY_CARD] : null,
   );
-  const [table, setTable] = useState(check?.table ?? STANDARD_TABLE);
+  const [answer, setAnswer] = useState(NO_ANSWER);
+  const [problem, setProblem] = useState('');
   const [wrongCode, setWrongCode] = useState(false);
   const isExample = text === EXAMPLE_WORDS;
 
   const clearResult = () => {
     setResult(null);
+    setCardsResult(null);
     setNotSplit(false);
     setWrongCode(false);
+    setProblem('');
   };
   const change = (value: string) => {
     setText(value);
     clearResult();
   };
+  const changeCards = (next: [CardDraft, CardDraft]) => {
+    setCards(next);
+    clearResult();
+  };
+  const changeAnswer = (next: PageAnswer) => {
+    setAnswer(next);
+    clearResult();
+  };
+  /** The paper itself knows best, so a typed page number fills in the next step. */
+  const usePageFrom = (value: string) => {
+    const page = typedPage(value);
+    if (page !== null) setAnswer((a) => ({ ...a, hasPage: true, page: String(page) }));
+  };
+  const goTo = (next: Stage) => {
+    clearResult();
+    onStage(next);
+  };
 
-  const read = (value = text, chosen = table) => {
-    // In the check after printing we know the table. Otherwise the paper itself knows best.
-    const using = check?.table ?? typedTable(value) ?? chosen;
-    setTable(using);
-    setNotSplit(false);
-    const next = readTypedPaper(value, using);
-    if (!check && next.kind === 'split-card') {
-      setCards(toCardDrafts(value));
+  /** Ends step 1. Shows at once what no table could solve. */
+  const wordsDone = () => {
+    usePageFrom(text);
+    const first = readTypedPaper(text);
+    if (first.kind === 'split-card') {
+      setCards(toCardDrafts(text));
+      clearResult();
+    } else if (first.kind === 'lists') goTo('table');
+    else setResult(first);
+  };
+
+  const show = (table: Table, words = text) => {
+    clearResult();
+    if (cards) setCardsResult(readTwoCards(cards, table));
+    else setResult(readTypedPaper(words, table));
+    onStage('result');
+  };
+
+  /** After printing. The words, and the table code of a shuffled table, must come from paper. */
+  const checkSheet = (expected: NonNullable<PaperReaderProps['check']>) => {
+    clearResult();
+    if (isShuffled(expected.table) && parseTableCode(answer.tableCode) !== expected.table) {
+      setProblem(
+        'This is not the table code of your sheet. Compare it with the decoder card you just printed.',
+      );
       return;
     }
-    if (check && next.kind === 'lists') {
+    const next = readTypedPaper(text, expected.table);
+    if (next.kind === 'lists') {
       const passed = next.lists.length === 1 && next.lists[0]!.result.ok;
-      if (passed && next.lists[0]!.result.secret === check.code) {
-        check.onPassed();
+      if (passed && next.lists[0]!.result.secret === expected.code) {
+        expected.onPassed();
         return;
       }
       setWrongCode(passed);
@@ -78,79 +156,145 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
     setResult(next);
   };
 
-  if (cards) {
+  const checkCards = (expected: NonNullable<PaperReaderProps['check']>, typed: [CardDraft, CardDraft]) => {
+    clearResult();
+    const next = readTwoCards(typed, expected.table);
+    if (next.result.ok && next.result.secret === expected.code) {
+      expected.onPassed();
+      return;
+    }
+    if (next.result.ok) {
+      next.result = {
+        ok: false,
+        error: 'These cards hold a different code. Use the cards you just printed.',
+      };
+    }
+    setCardsResult(next);
+  };
+
+  if (stage === 'table') {
+    return (
+      <form
+        className="space-y-7"
+        autoComplete="off"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const chosen = tableFromAnswer(answer);
+          if ('table' in chosen) show(chosen.table);
+          else setProblem(chosen.problem);
+        }}
+      >
+        <PageQuestion answer={answer} onChange={changeAnswer} />
+        {problem && (
+          <Notice tone="bad">
+            <p>{problem}</p>
+          </Notice>
+        )}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <button type="submit" className={PRIMARY}>
+            Show my code
+          </button>
+          <button type="button" onClick={() => goTo('words')} className={LINK}>
+            Back
+          </button>
+        </div>
+      </form>
+    );
+  }
+
+  const pickPage = (page: number) => {
+    setAnswer({ hasPage: page !== STANDARD_TABLE, page: String(page), tableCode: '' });
+    show(page);
+  };
+
+  if (cards && stage === 'words') {
     return (
       <TwoCards
         cards={cards}
-        table={table}
-        onTableChange={setTable}
-        onChange={setCards}
-        check={check}
-        onBack={
-          check
-            ? undefined
-            : () => {
-                setCards(null);
-                setResult(null);
-              }
-        }
-      />
+        onChange={changeCards}
+        onPastedText={usePageFrom}
+        checking={check !== undefined}
+        onSubmit={() => (check ? checkCards(check, cards) : goTo('table'))}
+        onBack={check ? undefined : () => setCards(null)}
+      >
+        {cardsResult && !cardsResult.result.ok && (
+          <Notice tone="bad">
+            <p>{cardsResult.result.error}</p>
+          </Notice>
+        )}
+      </TwoCards>
     );
   }
 
   return (
     <div className="space-y-5">
-      <form
-        className="space-y-4"
-        autoComplete="off"
-        onSubmit={(e) => {
-          e.preventDefault();
-          read();
-        }}
-      >
-        {!check && (
-          <PageSelect
-            table={table}
-            onChange={(next) => {
-              setTable(next);
-              clearResult();
-            }}
-          />
-        )}
-        <label htmlFor="paper-words" className="block text-xl font-bold">
-          Type the words from your paper, one line at a time
-        </label>
-        <p className="text-lg text-soft">
-          Is it a saved PDF? Then you can also copy the whole page and paste it here.
-        </p>
-        <textarea
-          id="paper-words"
-          rows={4}
+      {stage === 'words' && (
+        <form
+          className="space-y-4"
           autoComplete="off"
-          spellCheck={false}
-          value={text}
-          onChange={(e) => change(e.target.value)}
-          placeholder={'1. Bay, Cider, Seitan, Oak\n2. View, Lemon, Cave, Day'}
-          className={`${FIELD} font-editorial leading-relaxed`}
-        />
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          <button type="submit" disabled={!text.trim()} className={PRIMARY}>
-            {check ? 'Check my paper' : 'Show my code'}
-          </button>
-          {!check && !text.trim() && (
-            <button
-              type="button"
-              onClick={() => {
-                change(EXAMPLE_WORDS);
-                read(EXAMPLE_WORDS, STANDARD_TABLE);
-              }}
-              className={LINK}
-            >
-              Show me an example
-            </button>
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (check) checkSheet(check);
+            else wordsDone();
+          }}
+        >
+          <label htmlFor="paper-words" className="block text-xl font-bold">
+            Type the words from your paper, one line at a time
+          </label>
+          <p className="text-lg text-soft">
+            Is it a saved PDF? Then you can also copy the whole page and paste it here.
+          </p>
+          <textarea
+            id="paper-words"
+            rows={4}
+            autoComplete="off"
+            spellCheck={false}
+            value={text}
+            onChange={(e) => change(e.target.value)}
+            placeholder={'1. Bay, Cider, Seitan, Oak\n2. View, Lemon, Cave, Day'}
+            className={`${FIELD} font-editorial leading-relaxed`}
+          />
+          {check && isShuffled(check.table) && (
+            <TableCodeField
+              value={answer.tableCode}
+              onChange={(tableCode) => changeAnswer({ ...answer, tableCode })}
+            />
           )}
-        </div>
-      </form>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <button type="submit" disabled={!text.trim()} className={PRIMARY}>
+              {check ? 'Check my paper' : 'Next'}
+            </button>
+            {!check && !text.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  setText(EXAMPLE_WORDS);
+                  setAnswer({ ...NO_ANSWER, hasPage: false });
+                  show(STANDARD_TABLE, EXAMPLE_WORDS);
+                }}
+                className={LINK}
+              >
+                Show me an example
+              </button>
+            )}
+          </div>
+          {problem && (
+            <Notice tone="bad">
+              <p>{problem}</p>
+            </Notice>
+          )}
+        </form>
+      )}
+
+      {cardsResult &&
+        (cardsResult.result.ok ? (
+          <Answer code={cardsResult.result.secret} />
+        ) : (
+          <Notice tone="bad">
+            <p>{cardsResult.result.error}</p>
+            <OtherPages fits={cardsResult.fits} onPick={pickPage} />
+          </Notice>
+        ))}
 
       {result?.kind === 'only-numbers' && (
         <Notice tone="bad">
@@ -186,7 +330,10 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
               </button>
               <button
                 type="button"
-                onClick={() => setCards(toCardDrafts(text))}
+                onClick={() => {
+                  setCards(toCardDrafts(text));
+                  goTo('words');
+                }}
                 className={SECONDARY}
               >
                 Yes, it does
@@ -201,7 +348,15 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
                   <p>
                     This is an example with a made-up code. Your own sheet works the same way, with
                     or without letters in the code.{' '}
-                    <button type="button" onClick={() => change('')} className={LINK}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setText('');
+                        setAnswer(NO_ANSWER);
+                        goTo('words');
+                      }}
+                      className={LINK}
+                    >
                       Clear it and type my own
                     </button>
                   </p>
@@ -229,7 +384,7 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
                   ))}
                 </ol>
                 <p>If every word matches, a whole line may be missing or in the wrong place.</p>
-                {!check && <OtherPages fits={result.fits} onPick={(t) => read(text, t)} />}
+                {!check && <OtherPages fits={result.fits} onPick={pickPage} />}
               </Notice>
             ) : (
               <Notice key={n} tone="bad">
@@ -240,7 +395,7 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
                   {!check &&
                     ' Paper printed before the update of 23 December 2026 can’t be read here. Print a new sheet from your original code.'}
                 </p>
-                {!check && <OtherPages fits={result.fits} onPick={(t) => read(text, t)} />}
+                {!check && <OtherPages fits={result.fits} onPick={pickPage} />}
                 {onSaveInstead && (
                   <>
                     <p>
@@ -254,7 +409,10 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
                   <p>
                     <button
                       type="button"
-                      onClick={() => setCards(toCardDrafts(text))}
+                      onClick={() => {
+                        setCards(toCardDrafts(text));
+                        goTo('words');
+                      }}
                       className={LINK}
                     >
                       My paper has “No.” and four numbers at the top
@@ -265,6 +423,17 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
             ),
           )
         ))}
+
+      {stage === 'result' && (
+        <div className="flex flex-wrap gap-x-8 gap-y-1">
+          <button type="button" onClick={() => goTo('words')} className={LINK}>
+            Change the words
+          </button>
+          <button type="button" onClick={() => goTo('table')} className={LINK}>
+            Change the table
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -307,7 +476,7 @@ function Answer({
 }: {
   code: string;
   heading?: string;
-  children?: React.ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <Notice tone="good">
@@ -320,26 +489,25 @@ function Answer({
 
 function TwoCards({
   cards,
-  table,
-  onTableChange,
   onChange,
-  check,
+  onPastedText,
+  checking,
+  onSubmit,
   onBack,
+  children,
 }: {
   cards: [CardDraft, CardDraft];
-  table: number;
-  onTableChange: (table: number) => void;
   onChange: (cards: [CardDraft, CardDraft]) => void;
-  check: PaperReaderProps['check'];
+  onPastedText: (text: string) => void;
+  checking: boolean;
+  onSubmit: () => void;
   onBack?: () => void;
+  children: ReactNode;
 }) {
-  const [result, setResult] = useState<ReturnType<typeof readTwoCards> | null>(null);
-
   const edit = (index: 0 | 1, patch: Partial<CardDraft>) => {
     const next: [CardDraft, CardDraft] = [...cards];
     next[index] = { ...next[index], ...patch };
     onChange(next);
-    setResult(null);
   };
 
   /** A whole card pasted into any one box fills in that card, or both cards at once. */
@@ -350,24 +518,7 @@ function TwoCards({
     e.preventDefault();
     const pasted = toCardDrafts(text);
     onChange(papers.length > 1 ? pasted : index === 0 ? [pasted[0], cards[1]] : [cards[0], pasted[0]]);
-    if (!check) onTableChange(typedTable(text) ?? table);
-    setResult(null);
-  };
-
-  const read = (using = table) => {
-    onTableChange(using);
-    const next = readTwoCards(cards, using);
-    if (check && next.result.ok) {
-      if (next.result.secret === check.code) {
-        check.onPassed();
-        return;
-      }
-      next.result = {
-        ok: false,
-        error: 'These cards hold a different code. Use the cards you just printed.',
-      };
-    }
-    setResult(next);
+    onPastedText(text);
   };
 
   const complete = cards.every((c) => c.setNumber.trim() && c.sections.every((s) => s.trim()));
@@ -378,24 +529,15 @@ function TwoCards({
       autoComplete="off"
       onSubmit={(e) => {
         e.preventDefault();
-        read();
+        onSubmit();
       }}
     >
       <p className="text-xl leading-relaxed">
-        {check
+        {checking
           ? 'Pick any two of your three cards and type what is on them.'
           : 'Your code is split over three cards. Type what is on any two of them.'}{' '}
         You can also paste a whole card from a saved PDF into one of its boxes.
       </p>
-      {!check && (
-        <PageSelect
-          table={table}
-          onChange={(next) => {
-            onTableChange(next);
-            setResult(null);
-          }}
-        />
-      )}
       <div className="grid gap-4 md:grid-cols-2">
         {([0, 1] as const).map((index) => {
           const name = index === 0 ? 'First card' : 'Second card';
@@ -444,7 +586,7 @@ function TwoCards({
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <button type="submit" disabled={!complete} className={PRIMARY}>
-          {check ? 'Check my cards' : 'Show my code'}
+          {checking ? 'Check my cards' : 'Next'}
         </button>
         {onBack && (
           <button type="button" onClick={onBack} className={LINK}>
@@ -452,15 +594,7 @@ function TwoCards({
           </button>
         )}
       </div>
-      {result &&
-        (result.result.ok ? (
-          <Answer code={result.result.secret} />
-        ) : (
-          <Notice tone="bad">
-            <p>{result.result.error}</p>
-            {!check && <OtherPages fits={result.fits} onPick={read} />}
-          </Notice>
-        ))}
+      {children}
     </form>
   );
 }

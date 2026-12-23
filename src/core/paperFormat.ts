@@ -5,7 +5,7 @@ import {
   digitsToSecret,
   type BackupFormat,
 } from './katapayadi.ts';
-import { STANDARD_TABLE, tableShift } from './tables.ts';
+import { isShuffled, STANDARD_TABLE, tableLetters, type Table } from './tables.ts';
 
 /**
  * Paper format v2.1.
@@ -28,6 +28,10 @@ import { STANDARD_TABLE, tableShift } from './tables.ts';
  * without the extra part both would move alike; with it they differ by -d. For an even number
  * they end in 4 or 0 and differ by 3d or 9d. None of these is 0 modulo 10. Table 1 adds nothing,
  * so sheets printed before there was a choice still read the same.
+ *
+ * Shuffled tables add nothing either: their letters follow no pattern, so a wrong table passes
+ * about 1 line in 100 by chance. The page number and the check symbols of the table code are what
+ * keeps a wrong shuffled table out.
  */
 export const CHECK_MULTIPLIERS = [1, 3, 7, 9, 11, 13, 17, 19, 21, 23, 27, 29, 31, 33, 37, 39] as const;
 export const CHECK_LENGTH = 2;
@@ -43,7 +47,7 @@ export interface LinePosition {
   isLast: boolean;
   hasLetters: boolean;
   /** Left out means the standard table. */
-  table?: number;
+  table?: Table;
 }
 
 /** A PIN or one part of a split: a single line that is both first and last. */
@@ -53,12 +57,13 @@ export function computeLineCheck(payload: string, position: LinePosition): strin
   if (!/^\d+$/.test(payload) || payload.length > CHECK_MULTIPLIERS.length) {
     throw new Error(`A checked line holds 1 to ${CHECK_MULTIPLIERS.length} digits.`);
   }
+  const table = position.table ?? STANDARD_TABLE;
   let total =
     payload.length +
     position.lineNumber +
     (position.isLast ? LAST_LINE_BONUS : 0) +
     (position.hasLetters ? LETTERS_BONUS : 0) +
-    (payload.length % 2 === 1 ? tableShift(position.table ?? STANDARD_TABLE) : 0);
+    (payload.length % 2 === 1 && !isShuffled(table) ? table - 1 : 0);
   for (let i = 0; i < payload.length; i += 1) {
     total += Number(payload[payload.length - 1 - i]) * CHECK_MULTIPLIERS[i]!;
   }
@@ -75,7 +80,7 @@ export function verifyLineCheck(digitsWithCheck: string, position: LinePosition)
 export function buildCheckedLines(
   rawDigits: string,
   format: BackupFormat,
-  table = STANDARD_TABLE,
+  table: Table = STANDARD_TABLE,
 ): string[] {
   const size =
     format === 'alpha36'
@@ -117,16 +122,16 @@ export interface PaperDecodeResult {
   failedLines: number[];
 }
 
-function lineDigits(text: string, table: number): string {
+function lineDigits(text: string, table: Table): string {
   return decodeDisguisedText(text, {
     mode: 'dense',
-    tableShift: tableShift(table),
+    tableShift: tableLetters(table),
     useCheckDigits: false,
   }).rawDigits;
 }
 
 /** Reads a v2.1 sheet. Works out by itself whether the code contains letters. */
-export function decodePaperBackup(text: string, table = STANDARD_TABLE): PaperDecodeResult {
+export function decodePaperBackup(text: string, table: Table = STANDARD_TABLE): PaperDecodeResult {
   const source = text
     .split(/\r?\n/)
     .map((l) => ({ text: l.trim(), digits: lineDigits(l, table) }))

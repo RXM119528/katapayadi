@@ -5,7 +5,7 @@ import {
   decodePaperBackup,
   type PaperDecodeResult,
 } from './paperFormat.ts';
-import { STANDARD_TABLE, TABLES } from './tables.ts';
+import { isShuffled, STANDARD_TABLE, TABLES, type Table } from './tables.ts';
 import {
   cleanSetNumber,
   MAX_SPLIT_DIGITS,
@@ -67,8 +67,8 @@ export interface TypedList {
 export interface TypedPaper {
   /** The "No." printed at the top of a split card. A single sheet has none. */
   setNumber: string;
-  /** The table named by "Page" at the top, if that was typed too. */
-  table: number | null;
+  /** The page number at the top, if that was typed too. It names the table, see tables.ts. */
+  page: number | null;
   lists: TypedList[];
 }
 
@@ -77,7 +77,7 @@ const HEADINGS = THEMES.map((t) => squash(t.headerPreview));
 const isHeading = (line: string) => HEADINGS.includes(squash(line).replace(/ \d+$/, ''));
 /** The top row of a page: "Notes & Lists", "Page 3" and "No. 3954", or any of them. */
 const TOP_ROW =
-  /^(?:notes (?:and )?lists)?(?: ?page (10|[1-9]))?(?: ?(?:no|number)? ?(\d{4}))?(?: ?page (10|[1-9]))?$/;
+  /^(?:notes (?:and )?lists)?(?: ?page ([1-9]\d?))?(?: ?(?:no|number)? ?(\d{4}))?(?: ?page ([1-9]\d?))?$/;
 
 /** The date and time under the title, exactly as printedDate writes them. */
 const DATE =
@@ -100,7 +100,7 @@ const OWN_ROW = new RegExp(
   `Notes\\s*&\\s*Lists|(?:${THEMES.map((t) => t.headerPreview.replaceAll(' ', '\\s+')).join('|')})(?:[ \\t]+\\d+(?![\\d.]))?`,
   'gi',
 );
-const ROW_START = /[ \t]+(?=\d{1,2}\. |Page (?:10|[1-9])\b|No\. \d{4}\b|Checked on\b)/g;
+const ROW_START = /[ \t]+(?=\d{1,2}\. |Page [1-9]\d?\b|No\. \d{4}\b|Checked on\b)/g;
 
 /** Turns a whole page pasted from a saved PDF into rows, without the decoder card or the date. */
 const toRows = (text: string): string[] =>
@@ -117,13 +117,13 @@ const toRows = (text: string): string[] =>
  */
 export function parseTypedPaper(text: string): TypedPaper[] {
   const papers: TypedPaper[] = [];
-  let paper: TypedPaper = { setNumber: '', table: null, lists: [] };
+  let paper: TypedPaper = { setNumber: '', page: null, lists: [] };
   let list: TypedList | null = null;
   // PDF viewers can put the page number and "No." of a page after its lists.
   let numbersMayFollow = false;
   const closePaper = () => {
     if (paper.setNumber || paper.lists.length > 0) papers.push(paper);
-    paper = { setNumber: '', table: null, lists: [] };
+    paper = { setNumber: '', page: null, lists: [] };
     list = null;
     numbersMayFollow = false;
   };
@@ -142,10 +142,10 @@ export function parseTypedPaper(text: string): TypedPaper[] {
         numbersMayFollow &&
         !isTitle &&
         !(setNumber && paper.setNumber) &&
-        !(page && paper.table !== null);
+        !(page && paper.page !== null);
       if (!follows && (paper.lists.length > 0 || (setNumber && paper.setNumber))) closePaper();
       if (setNumber) paper.setNumber = setNumber;
-      if (page) paper.table = Number(page);
+      if (page) paper.page = Number(page);
       if (isTitle) numbersMayFollow = true;
       continue;
     }
@@ -189,9 +189,9 @@ export function toCardDrafts(text: string): [CardDraft, CardDraft] {
   return [drafts[0] ?? EMPTY_CARD, drafts[1] ?? EMPTY_CARD];
 }
 
-/** The table named in the typed text itself. That beats whatever is selected on screen. */
-export function typedTable(text: string): number | null {
-  return parseTypedPaper(text).find((p) => p.table !== null)?.table ?? null;
+/** The page number in the typed text itself, which names the table. */
+export function typedPage(text: string): number | null {
+  return parseTypedPaper(text).find((p) => p.page !== null)?.page ?? null;
 }
 
 interface ReadList {
@@ -219,7 +219,7 @@ export type ReadResult =
       fits: number[];
     };
 
-function readLists(typed: TypedList[], table: number): ReadList[] {
+function readLists(typed: TypedList[], table: Table): ReadList[] {
   return typed.flatMap((l) => {
     const result = decodePaperBackup(l.lines.join('\n'), table);
     // Several short lists typed without their headings: each line stands on its own.
@@ -236,7 +236,7 @@ function readLists(typed: TypedList[], table: number): ReadList[] {
 
 const allRead = (lists: ReadList[]) => lists.every((l) => l.result.ok);
 
-export function readTypedPaper(text: string, table = STANDARD_TABLE): ReadResult {
+export function readTypedPaper(text: string, table: Table = STANDARD_TABLE): ReadResult {
   if (!text.trim()) return { kind: 'empty' };
   if (!/[A-Za-z]/.test(text)) return { kind: 'only-numbers' };
   const papers = parseTypedPaper(text);
@@ -252,7 +252,7 @@ export function readTypedPaper(text: string, table = STANDARD_TABLE): ReadResult
       result.format === 'digits' &&
       result.secret.length <= MAX_SPLIT_DIGITS,
   );
-  const fits = allRead(lists)
+  const fits = isShuffled(table) || allRead(lists)
     ? []
     : TABLES.filter((t) => t !== table && allRead(readLists(typed, t)));
   return { kind: 'lists', lists, couldBeSplit, fits };
@@ -261,10 +261,10 @@ export function readTypedPaper(text: string, table = STANDARD_TABLE): ReadResult
 /** Like readTypedPaper, for two split cards. */
 export function readTwoCards(
   cards: [CardDraft, CardDraft],
-  table = STANDARD_TABLE,
+  table: Table = STANDARD_TABLE,
 ): { result: CardsResult; fits: number[] } {
   const result = recoverFromTwoCards(...cards, table);
-  const fits = result.ok
+  const fits = isShuffled(table) || result.ok
     ? []
     : TABLES.filter((t) => t !== table && recoverFromTwoCards(...cards, t).ok);
   return { result, fits };
@@ -273,7 +273,7 @@ export function readTwoCards(
 export type MadePaper = { lines: string[] } | { cards: readonly HolderBundle[] };
 
 /** Reads freshly made words back before they are printed, using every pair of split cards. */
-export function readsBackAs(code: string, made: MadePaper, table = STANDARD_TABLE): boolean {
+export function readsBackAs(code: string, made: MadePaper, table: Table = STANDARD_TABLE): boolean {
   if ('lines' in made) {
     const read = readTypedPaper(made.lines.join('\n'), table);
     return read.kind === 'lists' && read.lists.length === 1 && read.lists[0]!.result.secret === code;

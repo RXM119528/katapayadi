@@ -13,6 +13,8 @@ export const DIGIT_ORDER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0] as const;
 const ROW_1_BASE = ['B', 'C', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'M'] as const;
 const ROW_2_BASE = ['N', 'P', 'Q', 'R', 'S', 'T', 'V', 'W', 'X', 'Z'] as const;
 
+export const CONSONANTS = [...ROW_1_BASE, ...ROW_2_BASE] as const;
+
 export const ALPHA36_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const ALPHA36_GROUP_SIZE = 5; // 5 symbols = 10 digits per line, before check digits
 export const DIGIT_GROUP_SIZE = 6; // 6 digits per line for long numeric backups, before check digits
@@ -22,7 +24,11 @@ export function normalizeShift(shift: number): number {
   return n < 0 ? n + 10 : n;
 }
 
-export function getTableColumns(tableShift = 0): TableColumn[] {
+/** How far the letters of the standard table moved, or the columns of a shuffled table. */
+export type TableLetters = number | readonly TableColumn[];
+
+export function getTableColumns(tableShift: TableLetters = 0): readonly TableColumn[] {
+  if (typeof tableShift !== 'number') return tableShift;
   const s = normalizeShift(tableShift);
   return DIGIT_ORDER.map((digit, i) => ({
     digit,
@@ -31,7 +37,7 @@ export function getTableColumns(tableShift = 0): TableColumn[] {
   }));
 }
 
-export function buildConsonantMap(tableShift = 0): Record<string, string> {
+export function buildConsonantMap(tableShift: TableLetters = 0): Record<string, string> {
   const cols = getTableColumns(tableShift);
   const map: Record<string, string> = {};
   for (const col of cols) {
@@ -46,7 +52,7 @@ export function isConsonant(ch: string): boolean {
   return upper >= 'A' && upper <= 'Z' && !VOWELS.has(upper);
 }
 
-export function wordToDigitsDense(word: string, tableShift = 0): string {
+export function wordToDigitsDense(word: string, tableShift: TableLetters = 0): string {
   const map = buildConsonantMap(tableShift);
   let out = '';
   for (const ch of word.toUpperCase()) {
@@ -56,7 +62,7 @@ export function wordToDigitsDense(word: string, tableShift = 0): string {
   return out;
 }
 
-export function wordToDigitNatural(word: string, tableShift = 0): string {
+export function wordToDigitNatural(word: string, tableShift: TableLetters = 0): string {
   const map = buildConsonantMap(tableShift);
   for (const ch of word.toUpperCase()) {
     const d = map[ch];
@@ -65,7 +71,7 @@ export function wordToDigitNatural(word: string, tableShift = 0): string {
   return '';
 }
 
-export function wordToDigits(word: string, mode: EncodingMode, tableShift = 0): string {
+export function wordToDigits(word: string, mode: EncodingMode, tableShift: TableLetters = 0): string {
   return mode === 'dense'
     ? wordToDigitsDense(word, tableShift)
     : wordToDigitNatural(word, tableShift);
@@ -80,7 +86,7 @@ export interface LetterAnnotation {
 export function annotateWord(
   word: string,
   mode: EncodingMode,
-  tableShift = 0,
+  tableShift: TableLetters = 0,
 ): LetterAnnotation[] {
   const map = buildConsonantMap(tableShift);
   const out: LetterAnnotation[] = [];
@@ -274,7 +280,7 @@ export interface DecodeResult {
 
 export interface DecodeOptions {
   mode: EncodingMode;
-  tableShift?: number;
+  tableShift?: TableLetters;
   keyDigits?: string;
   useCheckDigits?: boolean;
   perLineCheck?: boolean;

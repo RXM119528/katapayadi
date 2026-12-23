@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ALPHA36_CHARS, getTableColumns, wordToDigitsDense } from '../core/katapayadi.ts';
 import { CHECK_MULTIPLIERS, computeLineCheck, SINGLE_LINE } from '../core/paperFormat.ts';
 import { SHARE_THEME_MAP } from '../core/split2of3.ts';
-import { STANDARD_TABLE, tableShift } from '../core/tables.ts';
+import { isShuffled, pageMark, STANDARD_TABLE, tableLetters, type Table } from '../core/tables.ts';
 import { PageSelect } from './TablePicker.tsx';
 import { PRIMARY } from './ui.tsx';
 
@@ -13,10 +13,11 @@ export function DecoderCard({
   table = STANDARD_TABLE,
 }: {
   printOnly?: boolean;
-  table?: number;
+  table?: Table;
 }) {
-  const columns = getTableColumns(tableShift(table));
-  const example = wordToDigitsDense('Peakline', tableShift(table)).split('').join(' ');
+  const columns = getTableColumns(tableLetters(table));
+  const shuffledTable = isShuffled(table) ? table : null;
+  const example = wordToDigitsDense('Peakline', tableLetters(table)).split('').join(' ');
 
   return (
     <article className={`print-only-card mx-auto max-w-3xl rounded-2xl border-2 border-stone-700 bg-white p-5 text-stone-900 sm:p-7 ${printOnly ? 'hidden' : ''}`}>
@@ -30,6 +31,14 @@ export function DecoderCard({
             KATAPAYADI PAPER DECODER CARD
           </h1>
         </div>
+        {shuffledTable && (
+          <div className="shrink-0 rounded-lg border-2 border-stone-900 px-3 py-1.5 text-right">
+            <p className="text-[10px] font-bold uppercase tracking-wider">
+              Table code · for {pageMark(shuffledTable)}
+            </p>
+            <p className="font-mono text-xl font-bold">{shuffledTable}</p>
+          </div>
+        )}
       </header>
 
       {/* 1. The 2-Row Consonant Table */}
@@ -80,13 +89,23 @@ export function DecoderCard({
           <span className="font-mono font-bold">P K L N → {example}</span>.
           </p>
           <p className="mt-1 text-[11px] text-stone-700">
-            <strong>
-              {table === STANDARD_TABLE
-                ? 'This table is for paper with no page number at the top (that counts as Page 1).'
-                : `This table is for paper that says “Page ${table}” at the top. No page number counts as Page 1.`}
-            </strong>{' '}
-            Different page number? For each page <strong>higher</strong> than {table}, take 1 away
-            from every digit (0 becomes 9). For each page <strong>lower</strong>, add 1 (9 becomes 0).
+            {shuffledTable ? (
+              <strong>
+                This table is only for the paper that says “{pageMark(shuffledTable)}” at the top.
+                Without this card, that paper can’t be read. Keep two copies, away from the paper.
+              </strong>
+            ) : (
+              <>
+                <strong>
+                  {table === STANDARD_TABLE
+                    ? 'This table is for paper with no page number at the top (that counts as Page 1).'
+                    : `This table is for paper that says “Page ${table}” at the top. No page number counts as Page 1.`}
+                </strong>{' '}
+                Page 2 to Page 10? For each page <strong>higher</strong> than {table}, take 1 away
+                from every digit (0 becomes 9). For each page <strong>lower</strong>, add 1 (9 becomes
+                0). Page 11 and up need their own card.
+              </>
+            )}
         </p>
       </section>
 
@@ -113,10 +132,12 @@ export function DecoderCard({
               Add <strong>50</strong> on the last or only line. Add <strong>30</strong> on every
               line if the code has letters. Not sure? Try without 30 first.
             </li>
-            <li>
-              Only if the paper has a page number and the count of digits is odd: add the page
-              number minus 1.
-            </li>
+            {!shuffledTable && (
+              <li>
+                Only if the paper has a page number and the count of digits is odd: add the page
+                number minus 1.
+              </li>
+            )}
             <li>
               The last two digits of the total must equal the two you set aside. If not, a word or
               line is wrong, missing or out of order.
@@ -129,31 +150,34 @@ export function DecoderCard({
           </p>
         </div>
 
-        <div className="rounded-xl border border-stone-400 bg-white p-3 text-[11px] leading-snug">
-          <h3 className="font-bold uppercase tracking-wider text-stone-900">
-            3. Combine Two Split Cards
-          </h3>
-          <p className="mt-1 text-stone-700">
-            A split number is spread over three cards. Any two bring it back.
-          </p>
-          <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-stone-800">
-            <li>
-              Both cards must have the same <strong>No.</strong> at the top. If not, they do not
-              belong together.
-            </li>
-            <li>One section is on both cards. Its words must be exactly the same.</li>
-            <li>
-              You now have three sections: {SHARE_THEME_MAP.A.title}, {SHARE_THEME_MAP.B.title} and{' '}
-              {SHARE_THEME_MAP.C.title}. Turn each into digits and check it as in part 2. Each
-              section counts as one only line, even if it wraps.
-            </li>
-            <li>
-              Set aside the check digits, write the three numbers under each other and{' '}
-              <strong>add each column, keeping only the last digit</strong> (7+8+9=24 →{' '}
-              <strong>4</strong>).
-            </li>
-          </ol>
-        </div>
+        {/* Split cards always use the standard table. */}
+        {!shuffledTable && (
+          <div className="rounded-xl border border-stone-400 bg-white p-3 text-[11px] leading-snug">
+            <h3 className="font-bold uppercase tracking-wider text-stone-900">
+              3. Combine Two Split Cards
+            </h3>
+            <p className="mt-1 text-stone-700">
+              A split number is spread over three cards. Any two bring it back.
+            </p>
+            <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-stone-800">
+              <li>
+                Both cards must have the same <strong>No.</strong> at the top. If not, they do not
+                belong together.
+              </li>
+              <li>One section is on both cards. Its words must be exactly the same.</li>
+              <li>
+                You now have three sections: {SHARE_THEME_MAP.A.title}, {SHARE_THEME_MAP.B.title} and{' '}
+                {SHARE_THEME_MAP.C.title}. Turn each into digits and check it as in part 2. Each
+                section counts as one only line, even if it wraps.
+              </li>
+              <li>
+                Set aside the check digits, write the three numbers under each other and{' '}
+                <strong>add each column, keeping only the last digit</strong> (7+8+9=24 →{' '}
+                <strong>4</strong>).
+              </li>
+            </ol>
+          </div>
+        )}
       </section>
 
       {/* 4. Complete 36-Symbol Alphanumeric Table (00-35) */}
@@ -187,7 +211,7 @@ export function DecoderCard({
 }
 
 export function PaperCardView() {
-  const [table, setTable] = useState(STANDARD_TABLE);
+  const [table, setTable] = useState<number>(STANDARD_TABLE);
   return (
     <div className="space-y-4">
       <div className="no-print flex flex-wrap items-center justify-between gap-5">

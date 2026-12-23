@@ -5,9 +5,10 @@ import {
   wordToDigitsDense,
   type BackupFormat,
   type EncodingMode,
+  type TableLetters,
 } from './katapayadi.ts';
 import { buildCheckedLines } from './paperFormat.ts';
-import { STANDARD_TABLE, tableShift } from './tables.ts';
+import { STANDARD_TABLE, tableLetters, type Table } from './tables.ts';
 
 export type DisguiseTheme = 'grocery' | 'recipe' | 'travel' | 'poem';
 
@@ -240,7 +241,7 @@ export interface DisguiseWordSlot {
 export interface DisguiseSolution {
   mode: EncodingMode;
   theme: DisguiseTheme;
-  tableShift: number;
+  tableShift: TableLetters;
   slots: DisguiseWordSlot[];
   lines: DisguiseWordSlot[][];
   encodedDigitsWithChecks: string;
@@ -249,7 +250,7 @@ export interface DisguiseSolution {
 
 function buildDenseIndex(
   theme: DisguiseTheme,
-  tableShift: number,
+  tableShift: TableLetters,
 ): Map<string, WordCandidate[]> {
   const index = new Map<string, WordCandidate[]>();
   const themeList = dedupeWords(THEME_WORDS[theme]);
@@ -282,7 +283,7 @@ function buildDenseIndex(
 
 function buildNaturalIndex(
   theme: DisguiseTheme,
-  tableShift: number,
+  tableShift: TableLetters,
 ): Map<string, WordCandidate[]> {
   const index = new Map<string, WordCandidate[]>();
   const themeList = dedupeWords(THEME_WORDS[theme]);
@@ -337,7 +338,7 @@ export function getAlternativesForDigits(
   digits: string,
   mode: EncodingMode,
   theme: DisguiseTheme,
-  tableShift: number,
+  tableShift: TableLetters,
 ): WordCandidate[] {
   const index =
     mode === 'dense' ? buildDenseIndex(theme, tableShift) : buildNaturalIndex(theme, tableShift);
@@ -366,7 +367,7 @@ export interface SolveOptions {
   digits: string;
   mode: EncodingMode;
   theme: DisguiseTheme;
-  tableShift?: number;
+  tableShift?: TableLetters;
   /** Optional Playground personal Mod-10 key — applied AFTER check digits (v2 order). */
   keyDigits?: string;
   useCheckDigits?: boolean;
@@ -552,7 +553,7 @@ export function solveDigitBookBackup(
   format: BackupFormat,
   theme: DisguiseTheme,
   seed = 42,
-  table = STANDARD_TABLE,
+  table: Table = STANDARD_TABLE,
 ): {
   groups: string[];
   lineTexts: string[];
@@ -564,7 +565,7 @@ export function solveDigitBookBackup(
       digits: groupWithCheck,
       mode: 'dense',
       theme,
-      tableShift: tableShift(table),
+      tableShift: tableLetters(table),
       useCheckDigits: false, // check digits are already appended to each line
       seed: seed + idx * 31,
     });

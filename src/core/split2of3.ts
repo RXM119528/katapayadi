@@ -1,6 +1,6 @@
 import { solveDisguise, type DisguiseSolution, type DisguiseTheme } from './dictionary.ts';
 import { decodeDisguisedText } from './katapayadi.ts';
-import { STANDARD_TABLE, tableShift } from './tables.ts';
+import { STANDARD_TABLE, tableLetters, type Table } from './tables.ts';
 import { CHECK_LENGTH, computeLineCheck, SINGLE_LINE, verifyLineCheck } from './paperFormat.ts';
 
 export const MAX_SPLIT_DIGITS = 16;
@@ -90,7 +90,7 @@ const sameWords = (a: string, b: string) => skeletons(a).join(' ') === skeletons
  * - Any 1 holder learns 0 bits (all 10^n secrets remain equally likely).
  * - Any 2 holders verify the set number and shared part match, then add A + B + C (mod 10).
  */
-export function createSplit2of3(rawSecret: string, table = STANDARD_TABLE): Split2of3Result {
+export function createSplit2of3(rawSecret: string, table: Table = STANDARD_TABLE): Split2of3Result {
   const cleaned = rawSecret.trim().replace(/[\s-]/g, '');
   if (!/^\d+$/.test(cleaned)) {
     throw new Error('2-of-3 hand split supports numeric digits (0–9) only.');
@@ -118,7 +118,7 @@ export function createSplit2of3(rawSecret: string, table = STANDARD_TABLE): Spli
       digits: digitsWithCheck,
       mode: 'dense',
       theme: meta.theme,
-      tableShift: tableShift(table),
+      tableShift: tableLetters(table),
       useCheckDigits: false, // check digits are already appended
       seed: secureSeed(),
     });
@@ -179,10 +179,10 @@ export interface TypedCard {
 export type CardsResult = { ok: true; secret: string } | { ok: false; error: string };
 
 /** The digits of one section, or null when its check digits do not fit. */
-export function readSection(text: string, table = STANDARD_TABLE): string | null {
+export function readSection(text: string, table: Table = STANDARD_TABLE): string | null {
   const { rawDigits } = decodeDisguisedText(text.replace(/\s+/g, ' '), {
     mode: 'dense',
-    tableShift: tableShift(table),
+    tableShift: tableLetters(table),
     useCheckDigits: false,
   });
   return verifyLineCheck(rawDigits, { ...SINGLE_LINE, table }) ? rawDigits.slice(0, -CHECK_LENGTH) : null;
@@ -200,7 +200,7 @@ export function cleanSetNumber(value: string): string {
 export function recoverFromTwoCards(
   first: TypedCard,
   second: TypedCard,
-  table = STANDARD_TABLE,
+  table: Table = STANDARD_TABLE,
 ): CardsResult {
   const fail = (error: string): CardsResult => ({ ok: false, error });
 

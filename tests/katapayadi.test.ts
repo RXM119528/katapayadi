@@ -10,7 +10,9 @@ import {
   verifyLuhn,
   wordToDigitsDense,
 } from '../src/core/katapayadi.ts';
-import { pageMark, TABLES, tableShift } from '../src/core/tables.ts';
+import { pageMark, STANDARD_TABLE, TABLES, tableLetters } from '../src/core/tables.ts';
+import { newTableCode, parseTableCode, shuffledColumns, shuffledPage } from '../src/core/shuffledTable.ts';
+import { NO_ANSWER, tableFromAnswer } from '../src/components/TablePicker.tsx';
 import { decodeSadratnamalaPi } from '../src/core/sanskritPi.ts';
 import {
   buildCheckedLines,
@@ -19,7 +21,7 @@ import {
   SINGLE_LINE,
   verifyLineCheck,
 } from '../src/core/paperFormat.ts';
-import { checkCode, parseTypedPaper, printedDate, readsBackAs, readTwoCards, readTypedPaper, toCardDrafts, typedTable } from '../src/core/readPaper.ts';
+import { checkCode, parseTypedPaper, printedDate, readsBackAs, readTwoCards, readTypedPaper, toCardDrafts, typedPage } from '../src/core/readPaper.ts';
 import { createSplit2of3, MAX_SPLIT_DIGITS, recoverFromTwoCards, type HolderBundle } from '../src/core/split2of3.ts';
 
 describe('Katapayadi v2.0 core cipher & strict validation (D2)', () => {
@@ -345,16 +347,16 @@ describe('choosing one of the ten tables', () => {
 
   it('finds the page number in typed text, and the paper beats the screen', () => {
     expect(pageMark(1)).toBe('');
-    expect(typedTable('Notes & Lists\nWeekend Market List\n1. Cake, Lean, Guava')).toBeNull();
+    expect(typedPage('Notes & Lists\nWeekend Market List\n1. Cake, Lean, Guava')).toBeNull();
     for (const table of [2, 10]) {
       const { lineTexts } = solveDigitBookBackup('48291037', 'digits', 'grocery', 4, table);
       const text = [`Notes & Lists ${pageMark(table)}`, 'Weekend Market List', ...lineTexts].join('\n');
-      expect(typedTable(text)).toBe(table);
+      expect(typedPage(text)).toBe(table);
       expect(codesOf(text, table)).toEqual(['48291037']);
       const { holders } = createSplit2of3('849201', table);
       for (const top of [`Notes & Lists ${pageMark(table)} No. ${holders[0].setNumber}`, `No. ${holders[0].setNumber}\n${pageMark(table)}`]) {
         const card = `${top}\nWeekend Market List\n${holders[0].parts[0].disguisedText}`;
-        expect(typedTable(card)).toBe(table);
+        expect(typedPage(card)).toBe(table);
         expect(toCardDrafts(card)[0].setNumber).toBe(holders[0].setNumber);
       }
     }
@@ -363,12 +365,90 @@ describe('choosing one of the ten tables', () => {
   it('matches the pencil rule on the decoder card for paper with another page number', () => {
     for (const card of TABLES) {
       for (const page of TABLES) {
-        const written = wordToDigitsDense('Peakline Guava', tableShift(page));
-        const withThisCard = wordToDigitsDense('Peakline Guava', tableShift(card));
+        const written = wordToDigitsDense('Peakline Guava', tableLetters(page));
+        const withThisCard = wordToDigitsDense('Peakline Guava', tableLetters(card));
         const corrected = [...withThisCard].map((d) => (Number(d) - (page - card) + 20) % 10).join('');
         expect(corrected).toBe(written);
       }
     }
+  });
+});
+
+describe('shuffled tables', () => {
+  const symbols = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+  it('always makes the same table from the same table code', () => {
+    // Printed decoder cards depend on this. If this test fails, do not change the expected values.
+    const table = shuffledColumns('7K2M9-QXBAX').map((c) => `${c.digit}${c.row1}${c.row2}`).join(' ');
+    expect(`${table} page ${shuffledPage('7K2M9-QXBAX')}`).toMatchInlineSnapshot(`"1SV 2FL 3CJ 4DK 5MX 6HP 7BZ 8NW 9RT 0GQ page 39"`);
+  });
+
+  it('puts every consonant in the table once, two for each digit', () => {
+    const pages = new Set<number>();
+    for (let n = 0; n < 500; n += 1) {
+      const code = newTableCode();
+      const columns = shuffledColumns(code);
+      expect(columns.map((c) => c.digit).sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      expect(columns.flatMap((c) => [c.row1, c.row2]).sort().join('')).toBe('BCDFGHJKLMNPQRSTVWXZ');
+      pages.add(shuffledPage(code));
+    }
+    expect(Math.min(...pages)).toBeGreaterThanOrEqual(11);
+    expect(Math.max(...pages)).toBeLessThanOrEqual(99);
+  });
+
+  it('refuses every table code with one or two wrong characters or a swapped pair', () => {
+    const code = newTableCode();
+    expect(parseTableCode(code.toLowerCase().replace('-', ' '))).toBe(code);
+    const plain = code.replace('-', '');
+    const swap = (text: string, i: number, ch: string) => text.slice(0, i) + ch + text.slice(i + 1);
+    let accepted = 0;
+    for (let i = 0; i < plain.length; i += 1) {
+      for (const x of symbols) {
+        if (x === plain[i]) continue;
+        const one = swap(plain, i, x);
+        if (parseTableCode(one)) accepted += 1;
+        for (let j = i + 1; j < plain.length; j += 1) {
+          for (const y of symbols) if (y !== plain[j] && parseTableCode(swap(one, j, y))) accepted += 1;
+        }
+      }
+      if (plain[i + 1] && plain[i + 1] !== plain[i]) {
+        const swapped = swap(swap(plain, i, plain[i + 1]!), i + 1, plain[i]!);
+        if (parseTableCode(swapped)) accepted += 1;
+      }
+    }
+    expect(accepted).toBe(0);
+    for (const bad of ['', plain.slice(1), `${plain}0`, plain.replace(/.$/, 'U')]) {
+      expect(parseTableCode(bad)).toBeNull();
+    }
+  });
+
+  it('reads sheets and split cards back with their own table', () => {
+    for (let n = 0; n < 150; n += 1) {
+      const table = newTableCode();
+      const code = ['0', '4829', '35109', '123456789012', 'A3K9XM2P7Q'][n % 5]!;
+      const format = /^\d+$/.test(code) ? 'digits' : 'alpha36';
+      const { digits } = secretToDigits(code, format);
+      const { lineTexts } = solveDigitBookBackup(digits, format, THEMES[n % 4]!.id, n, table);
+      expect(readsBackAs(code, { lines: lineTexts }, table)).toBe(true);
+      expect(readsBackAs('849201', { cards: createSplit2of3('849201', table).holders }, table)).toBe(true);
+      const page = `Notes & Lists\n${pageMark(table)}\n${lineTexts.join('\n')}`;
+      expect(typedPage(page)).toBe(shuffledPage(table));
+    }
+  });
+
+  it('needs the table code that belongs to the page number, and never guesses', () => {
+    const table = newTableCode();
+    const page = String(shuffledPage(table));
+    const other = Number(page) === 11 ? '12' : '11';
+    const yes = { ...NO_ANSWER, hasPage: true, page };
+    expect(tableFromAnswer({ ...yes, tableCode: table.toLowerCase() })).toEqual({ table });
+    expect(tableFromAnswer({ ...yes, page: other, tableCode: table })).toHaveProperty('problem');
+    expect(tableFromAnswer({ ...yes, tableCode: table.slice(1) })).toHaveProperty('problem');
+    expect(tableFromAnswer(yes)).toHaveProperty('problem');
+    expect(tableFromAnswer(NO_ANSWER)).toHaveProperty('problem');
+    expect(tableFromAnswer({ ...yes, page: '' })).toHaveProperty('problem');
+    expect(tableFromAnswer({ ...NO_ANSWER, hasPage: false })).toEqual({ table: STANDARD_TABLE });
+    expect(tableFromAnswer({ ...yes, page: '7' })).toEqual({ table: 7 });
   });
 });
 
@@ -442,7 +522,7 @@ describe('typing words from paper', () => {
     expect(expected).toMatchObject({ kind: 'lists', lists: [{ result: { ok: true } }] });
     const code = expected.kind === 'lists' ? expected.lists[0]!.result.secret : '';
     for (const page of [...PASTED_SHEETS, ...PASTED_SHEETS.map((p) => p.replace(/\s+/g, ' '))]) {
-      expect(typedTable(page)).toBe(3);
+      expect(typedPage(page)).toBe(3);
       const read = readTypedPaper(page, 3);
       expect(read.kind === 'lists' && read.lists.map((l) => l.result.secret)).toEqual([code]);
       // A wrong word or a lost line still fails.
@@ -468,7 +548,7 @@ describe('typing words from paper', () => {
       const pasted = `${holders.map(layout).join('\n')}\n${DECODER}`;
       for (const text of [pasted, pasted.replace(/\s+/g, ' ')]) {
         expect(parseTypedPaper(text)).toHaveLength(3);
-        expect(typedTable(text)).toBe(7);
+        expect(typedPage(text)).toBe(7);
         expect(readTypedPaper(text, 7).kind).toBe('split-card');
         expect(recoverFromTwoCards(...toCardDrafts(text), 7)).toEqual({ ok: true, secret: '849201' });
       }

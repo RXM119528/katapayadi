@@ -1,9 +1,9 @@
 import { ArrowLeft, ArrowRight, BookOpenText, PenLine } from 'lucide-react';
 import { useState } from 'react';
 import { LearnView } from './components/LearnView.tsx';
-import { PaperReader } from './components/PaperReader.tsx';
+import { ReadView } from './components/PaperReader.tsx';
 import { SaveView } from './components/SaveView.tsx';
-import { Heading, LINK, Panel } from './components/ui.tsx';
+import { LINK } from './components/ui.tsx';
 import { getPristineOfflineHtml } from './core/pristineHtml.ts';
 
 type View = 'home' | 'save' | 'read' | 'learn';
@@ -98,18 +98,7 @@ export function App() {
 
         {view === 'save' && <SaveView initialCode={codeToSave} onHome={() => go('home')} />}
 
-        {view === 'read' && (
-          <Panel>
-            <div className="space-y-4">
-              <Heading>Read a code from paper</Heading>
-              <p className="text-lg leading-relaxed text-soft">
-                For sheets and cards printed with this app. It works for codes with only numbers and
-                for codes with letters.
-              </p>
-            </div>
-            <PaperReader onSaveInstead={(code) => go('save', code)} />
-          </Panel>
-        )}
+        {view === 'read' && <ReadView onSaveInstead={(code) => go('save', code)} />}
 
         {view === 'learn' && <LearnView />}
 

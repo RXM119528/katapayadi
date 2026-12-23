@@ -1,10 +1,10 @@
-import { Printer, Shuffle } from 'lucide-react';
+import { Check, Printer, Shuffle } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { solveDigitBookBackup, THEMES } from '../core/dictionary.ts';
 import { CHECKED_LINE, checkCode, printedDate, readsBackAs } from '../core/readPaper.ts';
 import { createSplit2of3, type HolderBundle, type Split2of3Result } from '../core/split2of3.ts';
-import { pageMark, STANDARD_TABLE } from '../core/tables.ts';
+import { isShuffled, pageMark, STANDARD_TABLE, type Table } from '../core/tables.ts';
 import { DecoderCard } from './PaperCardView.tsx';
 import { PaperReader } from './PaperReader.tsx';
 import { Steps } from './Steps.tsx';
@@ -22,8 +22,10 @@ const STEP_NAMES = [
 ];
 const STEP_NUMBER: Record<Step, number> = { code: 1, table: 2, serious: 3, print: 4, check: 5, done: 6 };
 
+type PrintPart = 'all' | 'list' | 'card';
+
 /** What goes on paper. Kept in memory only and gone when this page closes. */
-type Paper = { table: number } & (
+type Paper = { table: Table } & (
   | { kind: 'sheet'; title: string; lines: string[] }
   | { kind: 'cards'; split: Split2of3Result }
 );
@@ -32,7 +34,7 @@ function makeSheet(
   digits: string,
   format: 'digits' | 'alpha36',
   themeIndex: number,
-  table: number,
+  table: Table,
 ): Paper {
   const theme = THEMES[themeIndex % THEMES.length]!;
   const seed = globalThis.crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000;
@@ -51,8 +53,12 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
   const [paper, setPaper] = useState<Paper | null>(null);
   // Each new sheet gets the next style, so several saved codes don't all look the same.
   const [themeIndex, setThemeIndex] = useState(0);
-  const [table, setTable] = useState(STANDARD_TABLE);
+  const [table, setTable] = useState<Table>(STANDARD_TABLE);
+  /** A shuffled sheet and its decoder card are printed apart, so no single file holds both. */
+  const [part, setPart] = useState<PrintPart>('all');
+  const [printed, setPrinted] = useState<PrintPart[]>([]);
   const checked = checkCode(input);
+  const shuffled = isShuffled(table);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -62,11 +68,21 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
     if (checked.status !== 'ok') return;
     setPaper(makeSheet(checked.digits, checked.format, themeIndex, table));
     setThemeIndex((n) => n + 1);
+    setPart(shuffled ? 'list' : 'all');
+    setPrinted([]);
     setStep('print');
   };
   const newCards = () => {
     if (checked.status !== 'ok') return;
-    setPaper({ kind: 'cards', table, split: createSplit2of3(checked.digits, table) });
+    // Cards always use the standard table. With a shuffled one, losing the decoder card would lose
+    // the code, although any two cards should be enough.
+    setPaper({
+      kind: 'cards',
+      table: STANDARD_TABLE,
+      split: createSplit2of3(checked.digits, STANDARD_TABLE),
+    });
+    setPart('all');
+    setPrinted([]);
     setStep('print');
   };
 
@@ -81,15 +97,17 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
       paper.table,
     );
 
-  const print = () => {
+  const print = (what: PrintPart) => {
+    setPart(what);
     // The timeout lets the click finish before the print window blocks the page.
     window.setTimeout(() => {
       // Some browsers print the page title on every sheet, so it must not give anything away.
       const title = document.title;
-      document.title = 'Notes';
+      document.title = what === 'card' ? 'Card' : 'Notes';
       window.print();
       window.setTimeout(() => (document.title = title), 1000);
-      setStep('check');
+      setPrinted((parts) => [...parts, what]);
+      if (what === 'all') setStep('check');
     }, 60);
   };
 
@@ -175,17 +193,27 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
           <Panel>
             <Heading>Choose the letter table</Heading>
             <p className="text-lg leading-relaxed text-soft">
-              The table decides which letters stand for which number. Table 1 is the standard one. If
-              you’re not sure, keep it.
+              The table decides which letters stand for which number. If you’re not sure, keep the
+              standard one.
             </p>
             <TablePicker table={table} onChange={setTable} />
             <Notice tone="info">
-              <p>
-                {table === STANDARD_TABLE
-                  ? 'Your paper will have no page number at the top. That means Table 1.'
-                  : `Your paper will say “Page ${table}” at the top. That means Table ${table}, so nobody has to remember it.`}{' '}
-                All tables hide your code equally well.
-              </p>
+              {shuffled ? (
+                <>
+                  <p>
+                    <strong>If you lose the decoder card, your code is gone for good.</strong> The
+                    app doesn’t keep the table. You will print two decoder cards, to keep in two
+                    places away from the sheet.
+                  </p>
+                  <p>
+                    Someone who finds only the sheet can’t simply read it. But an expert with a
+                    computer can still work out a long code, or narrow a short one down to some
+                    guesses.
+                  </p>
+                </>
+              ) : (
+                <p>Your paper will have no page number at the top. That means the standard table.</p>
+              )}
             </Notice>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <button type="button" onClick={() => setStep('serious')} className={PRIMARY}>
@@ -207,13 +235,17 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
                   <Choice
                     papers={3}
                     title="Yes, it would"
-                    text="You get three cards for three different places. Any two bring your code back. One alone gives away only how long it is."
+                    text={`You get three cards for three different places. Any two bring your code back. One alone gives away only how long it is.${shuffled ? ' The cards use the standard table, not your shuffled one.' : ''}`}
                     onClick={newCards}
                   />
                   <Choice
                     papers={1}
                     title="No, not really"
-                    text="You get one sheet that looks like an ordinary list. Someone who knows this method could read it."
+                    text={
+                      shuffled
+                        ? 'You get one sheet that looks like an ordinary list, and two decoder cards. You need the sheet and one card to get your code back.'
+                        : 'You get one sheet that looks like an ordinary list. Someone who knows this method could read it.'
+                    }
                     onClick={newSheet}
                   />
                 </div>
@@ -222,10 +254,18 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
               <>
                 <Heading>This code goes on one sheet</Heading>
                 <Notice tone="info">
-                  <p>
-                    It looks like an ordinary list, but someone who finds it and knows this method
-                    can read your code. If that would be serious, don’t save it this way.
-                  </p>
+                  {shuffled ? (
+                    <p>
+                      It looks like an ordinary list. Your shuffled table keeps most people from
+                      reading it, but an expert with a computer can still work out a long code. If
+                      that would be serious, don’t save it this way.
+                    </p>
+                  ) : (
+                    <p>
+                      It looks like an ordinary list, but someone who finds it and knows this method
+                      can read your code. If that would be serious, don’t save it this way.
+                    </p>
+                  )}
                   <p>
                     Splitting a code over three cards is safer, but it only works for codes of 3
                     to 16 numbers without letters.
@@ -264,10 +304,18 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
                 <p>These words don’t give your code back. Press “Use other words”.</p>
               </Notice>
             )}
-            <p className="text-lg leading-relaxed text-soft">
-              A <strong className="text-ink">decoder card</strong> prints with it, on its own
-              page. It explains how to read the words with a pencil, even without this app.
-            </p>
+            {isShuffled(paper.table) ? (
+              <p className="text-lg leading-relaxed text-soft">
+                Print the sheet and the decoder cards{' '}
+                <strong className="text-ink">one after the other</strong>. Only the decoder card has
+                your table and its code. If you save them as PDFs, keep the two files apart too.
+              </p>
+            ) : (
+              <p className="text-lg leading-relaxed text-soft">
+                A <strong className="text-ink">decoder card</strong> prints with it, on its own
+                page. It explains how to read the words with a pencil, even without this app.
+              </p>
+            )}
             <Notice tone="info">
               <p>
                 Print on <strong>one side only</strong>. If your printer uses both sides, switch that
@@ -275,10 +323,34 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
               </p>
             </Notice>
             <div className="flex flex-wrap gap-3">
-              <button type="button" onClick={print} disabled={!readsBack} className={PRIMARY}>
-                <Printer className="h-5 w-5" />
-                Print {paper.kind === 'cards' ? '4' : '2'} pages
-              </button>
+              {isShuffled(paper.table) ? (
+                (['list', 'card'] as const).map((what) => (
+                  <button
+                    key={what}
+                    type="button"
+                    onClick={() => print(what)}
+                    disabled={!readsBack || (what === 'card' && !printed.includes('list'))}
+                    className={printed.includes(what) ? SECONDARY : PRIMARY}
+                  >
+                    {printed.includes(what) ? (
+                      <Check className="h-5 w-5" />
+                    ) : (
+                      <Printer className="h-5 w-5" />
+                    )}
+                    {what === 'list' ? '1. Print the sheet' : '2. Print two decoder cards'}
+                  </button>
+                ))
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => print('all')}
+                  disabled={!readsBack}
+                  className={PRIMARY}
+                >
+                  <Printer className="h-5 w-5" />
+                  Print {paper.kind === 'cards' ? '4' : '2'} pages
+                </button>
+              )}
               <button
                 type="button"
                 onClick={paper.kind === 'cards' ? newCards : newSheet}
@@ -288,9 +360,16 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
                 Use other words
               </button>
             </div>
-            <button type="button" onClick={() => setStep('serious')} className={LINK}>
-              Back
-            </button>
+            {printed.includes('list') && printed.includes('card') && (
+              <button type="button" onClick={() => setStep('check')} className={PRIMARY}>
+                Next, check the paper
+              </button>
+            )}
+            <div>
+              <button type="button" onClick={() => setStep('serious')} className={LINK}>
+                Back
+              </button>
+            </div>
           </Panel>
         )}
 
@@ -301,7 +380,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
               Pick up what you just printed. The words are hidden here, so this shows that your code
               really comes back from the paper.
               {paper.table !== STANDARD_TABLE &&
-                ` It should say “Page ${paper.table}” at the top.`}
+                ` It should say “${pageMark(paper.table)}” at the top, and so should the decoder card.`}
             </p>
             <PaperReader
               check={{
@@ -336,7 +415,16 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
               ) : (
                 <>
                   <li>Put the sheet somewhere you will find it again.</li>
-                  <li>Keep the decoder card in a different place. Together they give your code away.</li>
+                  {isShuffled(paper.table) ? (
+                    <li>
+                      Keep the two decoder cards in two other places.{' '}
+                      <strong>Without one of them, your code is gone for good.</strong>
+                    </li>
+                  ) : (
+                    <li>
+                      Keep the decoder card in a different place. Together they give your code away.
+                    </li>
+                  )}
                 </>
               )}
               <li>Write today’s date after “Checked on” on the paper, so you know later that it works.</li>
@@ -354,7 +442,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
       </div>
 
       {/* PRINTED PAGES */}
-      {paper && (step === 'print' || step === 'check') && <PrintedPages paper={paper} />}
+      {paper && (step === 'print' || step === 'check') && <PrintedPages paper={paper} part={part} />}
     </>
   );
 }
@@ -429,7 +517,7 @@ function PaperPreview({ paper }: { paper: Paper }) {
  * Everything on them sits in one column, one row below the other. That way PDF viewers keep the
  * reading order and people can select a single line.
  */
-function PrintedPages({ paper }: { paper: Paper }) {
+function PrintedPages({ paper, part }: { paper: Paper; part: PrintPart }) {
   const [when, setWhen] = useState(() => new Date());
   useEffect(() => {
     // The paper shows when it was printed, not when its words were made.
@@ -440,7 +528,7 @@ function PrintedPages({ paper }: { paper: Paper }) {
   const pageStyle = 'print-only-card print-list-page print-page-break hidden font-editorial';
   return (
     <div>
-      {paper.kind === 'sheet' ? (
+      {part === 'card' ? null : paper.kind === 'sheet' ? (
         <article className={pageStyle}>
           <PageFace table={paper.table} when={when}>
             <SheetList title={paper.title} lines={paper.lines} />
@@ -455,7 +543,11 @@ function PrintedPages({ paper }: { paper: Paper }) {
           </article>
         ))
       )}
-      <DecoderCard printOnly table={paper.table} />
+      {(part === 'card' ? [1, 2] : part === 'all' ? [1] : []).map((copy) => (
+        <div key={copy} className="print-page-break">
+          <DecoderCard printOnly table={paper.table} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -467,7 +559,7 @@ function PageFace({
   when,
   children,
 }: {
-  table: number;
+  table: Table;
   setNumber?: string;
   when: Date;
   children: ReactNode;
