@@ -8,6 +8,9 @@ import { getPristineOfflineHtml } from './core/pristineHtml.ts';
 
 type View = 'home' | 'save' | 'read' | 'learn';
 
+/** Hidden until the owner locks the final version, so that no early copies stay around. */
+const SHOW_DOWNLOAD: boolean = false;
+
 /**
  * Downloads the blank page captured before React rendered, so nothing the person typed is
  * ever written into the file.
@@ -116,7 +119,7 @@ export function App() {
               Learn how it works
             </button>
           )}
-          {home && (
+          {home && SHOW_DOWNLOAD && (
             <button type="button" onClick={downloadOfflineCopy} className={LINK}>
               Download to use without internet
             </button>

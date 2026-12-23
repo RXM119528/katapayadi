@@ -79,29 +79,74 @@ const isHeading = (line: string) => HEADINGS.includes(squash(line).replace(/ \d+
 const TOP_ROW =
   /^(?:notes (?:and )?lists)?(?: ?page (10|[1-9]))?(?: ?(?:no|number)? ?(\d{4}))?(?: ?page (10|[1-9]))?$/;
 
+/** The date and time under the title, exactly as printedDate writes them. */
+const DATE =
+  /(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day,\s+)?(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}(?:,\s+\d{1,2}:\d{2}\s+[AP]M)?/gi;
+
+export const printedDate = (when: Date): string =>
+  `${when.toLocaleDateString('en-US', { dateStyle: 'full' })}, ${when.toLocaleTimeString('en-US', { timeStyle: 'short' })}`;
+
+/** The line at the bottom of the page, for the owner to fill in by hand. */
+export const CHECKED_LINE = 'Checked on';
+const CHECKED_ROW = /^checked on\b/;
+
+/** The decoder card's title. PDF viewers can put spaces inside its words. */
+const DECODER_TITLE = ['Offline Hand-Decoding Reference', 'Katapayadi Paper Decoder Card']
+  .map((title) => [...title.replace(/[^A-Za-z]/g, '')].join('[^A-Za-z]*'))
+  .join('|');
+const DECODER_PAGE = new RegExp(`(?:${DECODER_TITLE})[\\s\\S]*?(?=Notes\\s*&\\s*Lists|$)`, 'gi');
+/** Printed parts that always have a row of their own, also when a PDF viewer glues rows together. */
+const OWN_ROW = new RegExp(
+  `Notes\\s*&\\s*Lists|(?:${THEMES.map((t) => t.headerPreview.replaceAll(' ', '\\s+')).join('|')})(?:[ \\t]+\\d+(?![\\d.]))?`,
+  'gi',
+);
+const ROW_START = /[ \t]+(?=\d{1,2}\. |Page (?:10|[1-9])\b|No\. \d{4}\b|Checked on\b)/g;
+
+/** Turns a whole page pasted from a saved PDF into rows, without the decoder card or the date. */
+const toRows = (text: string): string[] =>
+  text
+    .replace(DECODER_PAGE, '\n')
+    .replace(DATE, '\n')
+    .replace(OWN_ROW, '\n$&\n')
+    .replace(ROW_START, '\n')
+    .split(/\r?\n/);
+
 /**
- * Sorts typed text into pages and lists. Headings, page tops and line numbers are printed on
- * the paper, so people will copy them. They must never be read as part of the code.
+ * Sorts typed or pasted text into pages and lists. Headings, page tops, dates and line numbers
+ * are printed on the paper, so people will copy them. They must never be read as part of the code.
  */
 export function parseTypedPaper(text: string): TypedPaper[] {
   const papers: TypedPaper[] = [];
   let paper: TypedPaper = { setNumber: '', table: null, lists: [] };
   let list: TypedList | null = null;
+  // PDF viewers can put the page number and "No." of a page after its lists.
+  let numbersMayFollow = false;
   const closePaper = () => {
     if (paper.setNumber || paper.lists.length > 0) papers.push(paper);
     paper = { setNumber: '', table: null, lists: [] };
     list = null;
+    numbersMayFollow = false;
   };
 
-  for (const raw of text.split(/\r?\n/)) {
+  for (const raw of toRows(text)) {
     const line = raw.trim();
     if (!line) continue;
-    const top = squash(line).match(TOP_ROW);
-    if (top && squash(line)) {
+    const words = squash(line);
+    if (!/[\p{L}\d]/u.test(line) || CHECKED_ROW.test(words)) continue;
+    const top = words && words.match(TOP_ROW);
+    if (top) {
       const [, pageBefore, setNumber, pageAfter] = top;
-      if (paper.lists.length > 0 || (setNumber && paper.setNumber)) closePaper();
+      const page = pageBefore ?? pageAfter;
+      const isTitle = words.startsWith('notes');
+      const follows =
+        numbersMayFollow &&
+        !isTitle &&
+        !(setNumber && paper.setNumber) &&
+        !(page && paper.table !== null);
+      if (!follows && (paper.lists.length > 0 || (setNumber && paper.setNumber))) closePaper();
       if (setNumber) paper.setNumber = setNumber;
-      if (pageBefore || pageAfter) paper.table = Number(pageBefore ?? pageAfter);
+      if (page) paper.table = Number(page);
+      if (isTitle) numbersMayFollow = true;
       continue;
     }
     if (isHeading(line)) {

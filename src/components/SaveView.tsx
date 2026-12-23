@@ -1,8 +1,9 @@
 import { Printer, Shuffle } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { solveDigitBookBackup, THEMES } from '../core/dictionary.ts';
-import { checkCode, readsBackAs } from '../core/readPaper.ts';
-import { createSplit2of3, SHARE_THEME_MAP, type Split2of3Result } from '../core/split2of3.ts';
+import { CHECKED_LINE, checkCode, printedDate, readsBackAs } from '../core/readPaper.ts';
+import { createSplit2of3, type HolderBundle, type Split2of3Result } from '../core/split2of3.ts';
 import { pageMark, STANDARD_TABLE } from '../core/tables.ts';
 import { DecoderCard } from './PaperCardView.tsx';
 import { PaperReader } from './PaperReader.tsx';
@@ -338,7 +339,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
                   <li>Keep the decoder card in a different place. Together they give your code away.</li>
                 </>
               )}
-              <li>Tick the small square on the paper, so you know it was checked.</li>
+              <li>Write today’s date after “Checked on” on the paper, so you know later that it works.</li>
             </ul>
             <div className="flex flex-wrap gap-3">
               <button type="button" onClick={onHome} className={PRIMARY}>
@@ -400,35 +401,23 @@ function Choice({
 }
 
 function PaperPreview({ paper }: { paper: Paper }) {
+  const [when] = useState(() => new Date());
   if (paper.kind === 'sheet') {
     return (
-      <PaperSlip className="p-6 sm:p-8">
-        <p className="flex justify-between gap-4 border-b border-line pb-3 text-xl font-bold">
-          {paper.title}
-          <span className="shrink-0 text-lg font-normal">{pageMark(paper.table)}</span>
-        </p>
-        <ol className="mt-4 list-decimal space-y-2 pl-8 text-xl leading-relaxed">
-          {paper.lines.map((line, i) => (
-            <li key={i}>{line}</li>
-          ))}
-        </ol>
+      <PaperSlip className="p-6 sm:p-10">
+        <PageFace table={paper.table} when={when}>
+          <SheetList title={paper.title} lines={paper.lines} />
+        </PageFace>
       </PaperSlip>
     );
   }
   return (
     <div className="grid gap-5 lg:grid-cols-3">
       {paper.split.holders.map((holder) => (
-        <PaperSlip key={holder.holderNumber} className="space-y-3 p-5">
-          <p className="flex justify-between font-mono text-sm">
-            <span>{pageMark(paper.table)}</span>
-            <span>No. {holder.setNumber}</span>
-          </p>
-          {holder.parts.map((part) => (
-            <div key={part.label}>
-              <p className="font-bold italic">{part.title}</p>
-              <p className="text-lg">{part.disguisedText}</p>
-            </div>
-          ))}
+        <PaperSlip key={holder.holderNumber} className="p-5">
+          <PageFace table={paper.table} setNumber={holder.setNumber} when={when}>
+            <CardLists holder={holder} />
+          </PageFace>
         </PaperSlip>
       ))}
     </div>
@@ -437,61 +426,94 @@ function PaperPreview({ paper }: { paper: Paper }) {
 
 /**
  * The disguised pages must read as ordinary lists: no code names, stamps or version numbers.
- * The empty square is for the owner to tick after checking the paper.
+ * Everything on them sits in one column, one row below the other. That way PDF viewers keep the
+ * reading order and people can select a single line.
  */
 function PrintedPages({ paper }: { paper: Paper }) {
-  const page = pageMark(paper.table);
-  const pageStyle = 'print-only-card print-page-break hidden rounded-2xl bg-white p-6 text-stone-900';
-  const square = <span className="h-3.5 w-3.5 shrink-0 border border-stone-500" />;
+  const [when, setWhen] = useState(() => new Date());
+  useEffect(() => {
+    // The paper shows when it was printed, not when its words were made.
+    const update = () => flushSync(() => setWhen(new Date()));
+    window.addEventListener('beforeprint', update);
+    return () => window.removeEventListener('beforeprint', update);
+  }, []);
+  const pageStyle = 'print-only-card print-list-page print-page-break hidden font-editorial';
   return (
     <div>
       {paper.kind === 'sheet' ? (
         <article className={pageStyle}>
-          <header className="flex items-center justify-between border-b-2 border-stone-900 pb-3">
-            <h1 className="font-editorial text-2xl font-bold text-stone-950">Notes &amp; Lists</h1>
-            <span className="font-mono text-sm">{page}</span>
-          </header>
-          <section className="mt-5 rounded-xl border border-stone-400 p-4">
-            <div className="flex items-center justify-between gap-2 border-b border-stone-200 pb-2">
-              <h2 className="font-editorial text-base font-bold text-stone-950">{paper.title}</h2>
-              {square}
-            </div>
-            <ol className="mt-2.5 list-decimal space-y-1.5 pl-8 font-editorial text-lg leading-relaxed text-stone-900">
-              {paper.lines.map((line, i) => (
-                <li key={i} className="break-inside-avoid">
-                  {line}
-                </li>
-              ))}
-            </ol>
-          </section>
+          <PageFace table={paper.table} when={when}>
+            <SheetList title={paper.title} lines={paper.lines} />
+          </PageFace>
         </article>
       ) : (
         paper.split.holders.map((holder) => (
           <article key={holder.holderNumber} className={pageStyle}>
-            <header className="flex items-center justify-between border-b-2 border-stone-900 pb-3">
-              <h1 className="font-editorial text-2xl font-bold text-stone-950">Notes &amp; Lists</h1>
-              <div className="flex items-center gap-3 font-mono text-sm">
-                <span>{page}</span>
-                <span>No. {holder.setNumber}</span>
-                {square}
-              </div>
-            </header>
-            <div className="mt-5 space-y-5">
-              {holder.parts.map((part) => (
-                <section key={part.label} className="rounded-xl border border-stone-400 p-4">
-                  <h2 className="font-editorial text-lg font-bold italic text-stone-900">
-                    {SHARE_THEME_MAP[part.label].title}
-                  </h2>
-                  <p className="mt-2 font-editorial text-xl leading-relaxed text-stone-950">
-                    {part.disguisedText}
-                  </p>
-                </section>
-              ))}
-            </div>
+            <PageFace table={paper.table} setNumber={holder.setNumber} when={when}>
+              <CardLists holder={holder} />
+            </PageFace>
           </article>
         ))
       )}
       <DecoderCard printOnly table={paper.table} />
     </div>
   );
+}
+
+/** One disguised page, the same on screen and on paper. */
+function PageFace({
+  table,
+  setNumber,
+  when,
+  children,
+}: {
+  table: number;
+  setNumber?: string;
+  when: Date;
+  children: ReactNode;
+}) {
+  const numbers = [pageMark(table), setNumber && `No. ${setNumber}`].filter(Boolean).join(' · ');
+  return (
+    <>
+      <header className="border-b-2 border-ink pb-3">
+        <h2 className="text-2xl font-bold print:text-4xl">Notes &amp; Lists</h2>
+        {numbers && <p className="mt-1.5 text-lg font-bold print:text-xl">{numbers}</p>}
+        <p className="mt-1.5 text-base text-soft print:text-lg print:text-ink">{printedDate(when)}</p>
+      </header>
+      {children}
+      <p className="mt-8 flex items-end gap-3 text-lg print:mt-12">
+        <span className="shrink-0">{CHECKED_LINE}</span>
+        <span className="h-px w-full max-w-60 bg-ink" />
+      </p>
+    </>
+  );
+}
+
+function SheetList({ title, lines }: { title: string; lines: string[] }) {
+  // The longest lists have 20 lines, and they must still fit on one page.
+  const long = lines.length > 9;
+  return (
+    <section className="mt-6 print:mt-8">
+      <h3 className="text-xl font-bold print:text-2xl">{title}</h3>
+      <ol className={`mt-2 list-decimal text-xl ${long ? 'print:text-lg' : 'print:text-2xl'}`}>
+        {lines.map((line, i) => (
+          <li
+            key={i}
+            className={`ml-9 break-inside-avoid border-b border-line pl-1 ${long ? 'py-1.5 print:py-0.5' : 'py-3'}`}
+          >
+            {line}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function CardLists({ holder }: { holder: HolderBundle }) {
+  return holder.parts.map((part) => (
+    <section key={part.label} className="mt-6 break-inside-avoid print:mt-10">
+      <h3 className="text-xl font-bold print:text-2xl">{part.title}</h3>
+      <p className="mt-1 border-b border-line py-3 text-lg print:text-2xl">{part.disguisedText}</p>
+    </section>
+  ));
 }

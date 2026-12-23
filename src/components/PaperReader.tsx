@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ClipboardEvent } from 'react';
 import { solveDigitBookBackup } from '../core/dictionary.ts';
 import { secretToDigits } from '../core/katapayadi.ts';
 import {
@@ -6,6 +6,7 @@ import {
   EMPTY_CARD,
   readTwoCards,
   readTypedPaper,
+  parseTypedPaper,
   toCardDrafts,
   typedTable,
   type CardDraft,
@@ -119,6 +120,9 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
         <label htmlFor="paper-words" className="block text-xl font-bold">
           Type the words from your paper, one line at a time
         </label>
+        <p className="text-lg text-soft">
+          Is it a saved PDF? Then you can also copy the whole page and paste it here.
+        </p>
         <textarea
           id="paper-words"
           rows={4}
@@ -338,6 +342,18 @@ function TwoCards({
     setResult(null);
   };
 
+  /** A whole card pasted into any one box fills in that card, or both cards at once. */
+  const paste = (index: 0 | 1, e: ClipboardEvent) => {
+    const text = e.clipboardData.getData('text');
+    const papers = parseTypedPaper(text);
+    if (!papers.some((p) => p.setNumber && p.lists.length > 1)) return;
+    e.preventDefault();
+    const pasted = toCardDrafts(text);
+    onChange(papers.length > 1 ? pasted : index === 0 ? [pasted[0], cards[1]] : [cards[0], pasted[0]]);
+    if (!check) onTableChange(typedTable(text) ?? table);
+    setResult(null);
+  };
+
   const read = (using = table) => {
     onTableChange(using);
     const next = readTwoCards(cards, using);
@@ -368,7 +384,8 @@ function TwoCards({
       <p className="text-xl leading-relaxed">
         {check
           ? 'Pick any two of your three cards and type what is on them.'
-          : 'Your code is split over three cards. Type what is on any two of them.'}
+          : 'Your code is split over three cards. Type what is on any two of them.'}{' '}
+        You can also paste a whole card from a saved PDF into one of its boxes.
       </p>
       {!check && (
         <PageSelect
@@ -387,6 +404,7 @@ function TwoCards({
             <fieldset
               key={index}
               className="min-w-0 space-y-4 rounded-2xl border-2 border-line p-5"
+              onPaste={(e) => paste(index, e)}
             >
               <legend className="px-2 text-xl font-bold">{name}</legend>
               <label className="block space-y-1.5">
