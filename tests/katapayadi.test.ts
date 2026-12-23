@@ -17,7 +17,7 @@ import {
   decodePaperBackup,
   SINGLE_LINE,
 } from '../src/core/paperFormat.ts';
-import { checkCode, readTypedPaper, toCardDrafts } from '../src/core/readPaper.ts';
+import { checkCode, readsBackAs, readTypedPaper, toCardDrafts } from '../src/core/readPaper.ts';
 import { createSplit2of3, MAX_SPLIT_DIGITS, recoverFromTwoCards, type HolderBundle } from '../src/core/split2of3.ts';
 
 describe('Katapayadi v2.0 core cipher & strict validation (D2)', () => {
@@ -271,6 +271,19 @@ describe('typing a code to save', () => {
     expect(checkCode('1'.repeat(121)).status).toBe('refused');
     expect(checkCode('A'.repeat(101)).status).toBe('refused');
     expect(checkCode(' - ').status).toBe('empty');
+  });
+});
+
+describe('checking on screen before printing', () => {
+  it('accepts only words that give exactly this code back', () => {
+    const { lineTexts } = solveDigitBookBackup('48291037', 'digits', 'travel', 9);
+    expect(readsBackAs('48291037', { lines: lineTexts })).toBe(true);
+    expect(readsBackAs('48291038', { lines: lineTexts })).toBe(false);
+    const { holders } = createSplit2of3('849201');
+    expect(readsBackAs('849201', { cards: holders })).toBe(true);
+    expect(readsBackAs('849202', { cards: holders })).toBe(false);
+    const mixed = [holders[0], holders[1], createSplit2of3('849201').holders[2]];
+    expect(readsBackAs('849201', { cards: mixed })).toBe(false);
   });
 });
 

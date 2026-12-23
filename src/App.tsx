@@ -38,7 +38,7 @@ export function App() {
   return (
     <div className="flex min-h-dvh flex-col print:block print:min-h-0">
       <header className="no-print border-b border-stone-800/80 bg-[#120f0c]/90">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3.5">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3.5">
           <button
             type="button"
             onClick={() => go('home')}
@@ -63,7 +63,7 @@ export function App() {
       </header>
 
       <main
-        className={`mx-auto flex w-full flex-1 flex-col px-4 py-8 print:block print:max-w-none print:p-0 ${view === 'learn' ? 'max-w-5xl' : 'max-w-4xl'}`}
+        className={`mx-auto flex w-full flex-1 flex-col px-4 py-8 print:block print:max-w-none print:p-0 ${view === 'learn' || view === 'save' ? 'max-w-5xl' : 'max-w-4xl'}`}
       >
         {view === 'home' && (
           <div className="space-y-8">

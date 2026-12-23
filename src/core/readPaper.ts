@@ -1,6 +1,13 @@
 import { THEMES } from './dictionary.ts';
 import { MAX_BACKUP_DIGITS, MAX_BACKUP_SYMBOLS, decodePaperBackup, type PaperDecodeResult } from './paperFormat.ts';
-import { cleanSetNumber, MAX_SPLIT_DIGITS, MIN_SPLIT_DIGITS, readSection } from './split2of3.ts';
+import {
+  cleanSetNumber,
+  MAX_SPLIT_DIGITS,
+  MIN_SPLIT_DIGITS,
+  readSection,
+  recoverFromTwoCards,
+  type HolderBundle,
+} from './split2of3.ts';
 import { secretToDigits, type BackupFormat } from './katapayadi.ts';
 
 /* ---------- Typing a code to save ---------- */
@@ -160,4 +167,20 @@ export function readTypedPaper(text: string): ReadResult {
       result.secret.length <= MAX_SPLIT_DIGITS,
   );
   return { kind: 'lists', lists, couldBeSplit };
+}
+
+/** Reads freshly made words back before they are printed, using every pair of split cards. */
+export function readsBackAs(
+  code: string,
+  made: { lines: string[] } | { cards: readonly HolderBundle[] },
+): boolean {
+  if ('lines' in made) return decodePaperBackup(made.lines.join('\n')).secret === code;
+  const typed = made.cards.map((c) => ({
+    setNumber: c.setNumber,
+    sections: [c.parts[0].disguisedText, c.parts[1].disguisedText] as [string, string],
+  }));
+  return typed.every((card, i) => {
+    const result = recoverFromTwoCards(card, typed[(i + 1) % typed.length]!);
+    return result.ok && result.secret === code;
+  });
 }

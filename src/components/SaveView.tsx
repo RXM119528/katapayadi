@@ -1,14 +1,21 @@
 import { FileText, Files, Printer, Shuffle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { solveDigitBookBackup, THEMES } from '../core/dictionary.ts';
-import { checkCode } from '../core/readPaper.ts';
+import { checkCode, readsBackAs } from '../core/readPaper.ts';
 import { createSplit2of3, SHARE_THEME_MAP, type Split2of3Result } from '../core/split2of3.ts';
 import { DecoderCard } from './PaperCardView.tsx';
 import { PaperReader } from './PaperReader.tsx';
+import { Steps } from './Steps.tsx';
 import { FIELD, Heading, LINK, Notice, Panel, PRIMARY, SECONDARY } from './ui.tsx';
 
 type Step = 'code' | 'serious' | 'print' | 'check' | 'done';
-const STEP_NAMES = ['Type it', 'Choose', 'Print', 'Check'];
+const STEP_NAMES = [
+  'Type your code',
+  'Choose sheet or cards',
+  'Look, then print',
+  'Check the paper',
+  'Put it away safely',
+];
 const STEP_NUMBER: Record<Step, number> = { code: 1, serious: 2, print: 3, check: 4, done: 5 };
 
 /** What goes on paper. Kept in memory only and gone when this page closes. */
@@ -52,6 +59,16 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
     setStep('print');
   };
 
+  const readsBack =
+    paper !== null &&
+    checked.status === 'ok' &&
+    readsBackAs(
+      checked.code,
+      paper.kind === 'cards'
+        ? { cards: paper.split.holders }
+        : { lines: paper.lines },
+    );
+
   const print = () => {
     // The timeout lets the click finish before the print window blocks the page.
     window.setTimeout(() => {
@@ -72,24 +89,8 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
 
   return (
     <>
-      <div className="no-print space-y-5">
-        {step !== 'done' && (
-          <ol className="flex flex-wrap gap-x-6 gap-y-2" aria-label="Steps">
-            {STEP_NAMES.map((name, i) => {
-              const now = STEP_NUMBER[step] === i + 1;
-              return (
-                <li
-                  key={name}
-                  aria-current={now ? 'step' : undefined}
-                  className={`text-base ${now ? 'font-bold text-amber-300' : 'text-stone-500'}`}
-                >
-                  {i + 1}. {name}
-                </li>
-              );
-            })}
-          </ol>
-        )}
-
+      <div className="no-print grid gap-6 md:grid-cols-[16rem_minmax(0,1fr)]">
+        <Steps names={STEP_NAMES} current={STEP_NUMBER[step]} />
         {step === 'code' && (
           <Panel>
             <Heading>What code do you want to save?</Heading>
@@ -205,8 +206,24 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
 
         {step === 'print' && paper && (
           <Panel>
-            <Heading>{paper.kind === 'cards' ? 'Print your three cards' : 'Print your sheet'}</Heading>
+            <Heading>{paper.kind === 'cards' ? 'Look at your three cards' : 'Look at your sheet'}</Heading>
             <PaperPreview paper={paper} />
+            {readsBack ? (
+              <Notice tone="good">
+                <p>
+                  Checked on screen: {paper.kind === 'cards' ? 'any two of these cards' : 'these words'}{' '}
+                  give back{' '}
+                  <strong className="break-all font-mono text-amber-200">
+                    {checked.status === 'ok' && checked.code}
+                  </strong>
+                  . After printing, you check the paper itself.
+                </p>
+              </Notice>
+            ) : (
+              <Notice tone="bad">
+                <p>These words don’t give your code back. Press “Use other words”.</p>
+              </Notice>
+            )}
             <p className="text-base text-stone-300">
               A <strong className="text-stone-100">decoder card</strong> prints with it, on its own
               page. It explains how to read the words with a pencil, even without this app.
@@ -218,7 +235,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
               </p>
             </Notice>
             <div className="flex flex-wrap gap-3">
-              <button type="button" onClick={print} className={PRIMARY}>
+              <button type="button" onClick={print} disabled={!readsBack} className={PRIMARY}>
                 <Printer className="h-5 w-5" />
                 Print {paper.kind === 'cards' ? '4' : '2'} pages
               </button>
@@ -259,7 +276,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
 
         {step === 'done' && paper && (
           <Panel>
-            <Heading>Your paper works</Heading>
+            <Heading>Your paper works. Now put it away safely</Heading>
             <Notice tone="good">
               <p>Your code came back from the paper.</p>
             </Notice>
