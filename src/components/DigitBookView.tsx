@@ -52,6 +52,8 @@ export interface DigitBookEntry {
   printed: boolean;
   /** D5: Unverified until paper recovery drill passes */
   verified: boolean;
+  /** Date & time string recorded when the Paper Recovery Drill passes */
+  verifiedAt?: string;
   verifiedPairs: Record<PairKey, boolean>;
 }
 
@@ -186,6 +188,7 @@ export function DigitBookView({
             split: createSplit2of3(entry.normalizedSecret),
             printed: false,
             verified: false,
+            verifiedAt: undefined,
             verifiedPairs: { '1+2': false, '2+3': false, '3+1': false },
           };
         }
@@ -202,6 +205,7 @@ export function DigitBookView({
           groups: solved.groups,
           printed: false,
           verified: false,
+          verifiedAt: undefined,
         };
       }),
     );
@@ -271,10 +275,19 @@ export function DigitBookView({
       if (cleaned === entry.normalizedSecret) {
         const nextPairs = { ...entry.verifiedPairs, [drillPair]: true };
         const allPassed = nextPairs['1+2'] && nextPairs['2+3'] && nextPairs['3+1'];
+        const verifiedTimestamp = allPassed
+          ? new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
+          : entry.verifiedAt;
         onEntriesChange(
           entries.map((e) =>
             e.id === entry.id
-              ? { ...e, printed: true, verifiedPairs: nextPairs, verified: allPassed }
+              ? {
+                  ...e,
+                  printed: true,
+                  verifiedPairs: nextPairs,
+                  verified: allPassed,
+                  verifiedAt: verifiedTimestamp,
+                }
               : e,
           ),
         );
@@ -309,9 +322,15 @@ export function DigitBookView({
         : cleaned === entry.normalizedSecret;
 
     if (isMatch) {
+      const verifiedTimestamp = new Date().toLocaleString([], {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      });
       onEntriesChange(
         entries.map((e) =>
-          e.id === entry.id ? { ...e, printed: true, verified: true } : e,
+          e.id === entry.id
+            ? { ...e, printed: true, verified: true, verifiedAt: verifiedTimestamp }
+            : e,
         ),
       );
       setDrillRetesting(false);
@@ -1100,7 +1119,11 @@ export function DigitBookView({
                 </div>
                 <div className="mt-2.5 flex items-center justify-between font-mono text-[10px] text-stone-500">
                   <span>{entry.kind === 'alpha36' ? 'Format: A36' : 'Format: N10'}</span>
-                  <span>[ ] Paper drill checked: ____/____/______</span>
+                  <span>
+                    {entry.verified
+                      ? `[✓] Paper drill checked: ${entry.verifiedAt ?? new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`
+                      : '[ ] Paper drill checked: ____/____/______'}
+                  </span>
                 </div>
               </section>
             ))}
@@ -1147,7 +1170,11 @@ export function DigitBookView({
 
               <footer className="mt-6 flex items-center justify-between border-t border-stone-300 pt-2.5 text-[10px] text-stone-600">
                 <span>Copy {holder.holderNumber} of 3</span>
-                <span>[ ] Pair drill checked: ____/____/______</span>
+                <span>
+                  {activeSplitPrint.verified
+                    ? `[✓] Pair drill checked: ${activeSplitPrint.verifiedAt ?? new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`
+                    : '[ ] Pair drill checked: ____/____/______'}
+                </span>
               </footer>
             </article>
           ))}
