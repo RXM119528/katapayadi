@@ -1,9 +1,9 @@
 import { ArrowLeft, ArrowRight, BookOpenText, PenLine } from 'lucide-react';
 import { useState } from 'react';
 import { LearnView } from './components/LearnView.tsx';
-import { PaperReader } from './components/PaperReader.tsx';
+import { ReadView } from './components/PaperReader.tsx';
 import { SaveView } from './components/SaveView.tsx';
-import { Heading, LINK, Panel } from './components/ui.tsx';
+import { LINK } from './components/ui.tsx';
 import { getPristineOfflineHtml } from './core/pristineHtml.ts';
 
 type View = 'home' | 'save' | 'read' | 'learn';
@@ -98,18 +98,7 @@ export function App() {
 
         {view === 'save' && <SaveView initialCode={codeToSave} onHome={() => go('home')} />}
 
-        {view === 'read' && (
-          <Panel>
-            <div className="space-y-4">
-              <Heading>Read a code from paper</Heading>
-              <p className="text-lg leading-relaxed text-soft">
-                For sheets and cards printed with this app. It works for codes with only numbers and
-                for codes with letters.
-              </p>
-            </div>
-            <PaperReader onSaveInstead={(code) => go('save', code)} />
-          </Panel>
-        )}
+        {view === 'read' && <ReadView onSaveInstead={(code) => go('save', code)} />}
 
         {view === 'learn' && <LearnView />}
 
@@ -140,7 +129,7 @@ function ListPicture() {
           className="absolute left-1/2 top-4 h-8 w-8 -translate-x-1/2 rounded-full bg-[radial-gradient(circle_at_35%_30%,#ff8a7d,#d92b1f_60%)] shadow-[0_4px_5px_rgb(27_33_64/0.35)]"
         />
         <p className="border-b-2 border-ink pb-3 text-2xl font-bold">Weekend Market List</p>
-        <p className="border-b border-line py-4 text-2xl">1. Cake, Lean, Guava</p>
+        <p className="border-b border-line py-4 text-2xl">1. Pie, Kale, Bao, Guava</p>
         <p aria-hidden className="h-12 border-b border-line" />
         <p aria-hidden className="h-12 border-b border-line" />
       </div>

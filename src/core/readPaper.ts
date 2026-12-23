@@ -1,10 +1,10 @@
-import { THEMES } from './dictionary.ts';
 import {
   MAX_BACKUP_DIGITS,
   MAX_BACKUP_SYMBOLS,
   decodePaperBackup,
   type PaperDecodeResult,
 } from './paperFormat.ts';
+import { OLDER_TITLES, PAPER_LISTS } from './paperLists.ts';
 import { STANDARD_TABLE, TABLES } from './tables.ts';
 import {
   cleanSetNumber,
@@ -44,6 +44,14 @@ export function checkCode(input: string): CodeCheck {
       message: `This code is too long. The most is ${MAX_BACKUP_DIGITS} numbers, or ${MAX_BACKUP_SYMBOLS} letters and numbers.`,
     };
   }
+  // A mix of small letters and capitals nearly always matters, and paper would lose it.
+  if (/[a-z]/.test(code) && /[A-Z]/.test(code)) {
+    return {
+      status: 'refused',
+      message:
+        'This code has both small letters and capitals. Paper can’t keep the difference, so it would not work when you need it. Please don’t save it here.',
+    };
+  }
   if (/[a-z]/.test(code)) return { status: 'small-letters', capitals: input.toUpperCase() };
   return {
     status: 'ok',
@@ -67,24 +75,25 @@ export interface TypedList {
 export interface TypedPaper {
   /** The "No." printed at the top of a split card. A single sheet has none. */
   setNumber: string;
-  /** The table named by "Page" at the top, if that was typed too. */
-  table: number | null;
+  /** The page number at the top, if that was typed too. It names the table. */
+  page: number | null;
   lists: TypedList[];
 }
 
 const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const HEADINGS = THEMES.map((t) => squash(t.headerPreview));
+const TITLES = [...PAPER_LISTS.map((l) => l.title), ...OLDER_TITLES];
+const HEADINGS = TITLES.map(squash);
 const isHeading = (line: string) => HEADINGS.includes(squash(line).replace(/ \d+$/, ''));
 /** The top row of a page: "Notes & Lists", "Page 3" and "No. 3954", or any of them. */
 const TOP_ROW =
   /^(?:notes (?:and )?lists)?(?: ?page (10|[1-9]))?(?: ?(?:no|number)? ?(\d{4}))?(?: ?page (10|[1-9]))?$/;
 
-/** The date and time under the title, exactly as printedDate writes them. */
+/** The date under the title, as printedDate writes it. The first pages also had the time. */
 const DATE =
   /(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day,\s+)?(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}(?:,\s+\d{1,2}:\d{2}\s+[AP]M)?/gi;
 
 export const printedDate = (when: Date): string =>
-  `${when.toLocaleDateString('en-US', { dateStyle: 'full' })}, ${when.toLocaleTimeString('en-US', { timeStyle: 'short' })}`;
+  when.toLocaleDateString('en-US', { dateStyle: 'full' });
 
 /** The line at the bottom of the page, for the owner to fill in by hand. */
 export const CHECKED_LINE = 'Checked on';
@@ -97,7 +106,7 @@ const DECODER_TITLE = ['Offline Hand-Decoding Reference', 'Katapayadi Paper Deco
 const DECODER_PAGE = new RegExp(`(?:${DECODER_TITLE})[\\s\\S]*?(?=Notes\\s*&\\s*Lists|$)`, 'gi');
 /** Printed parts that always have a row of their own, also when a PDF viewer glues rows together. */
 const OWN_ROW = new RegExp(
-  `Notes\\s*&\\s*Lists|(?:${THEMES.map((t) => t.headerPreview.replaceAll(' ', '\\s+')).join('|')})(?:[ \\t]+\\d+(?![\\d.]))?`,
+  `Notes\\s*&\\s*Lists|(?:${TITLES.map((t) => t.replaceAll(' ', '\\s+')).join('|')})(?:[ \\t]+\\d+(?![\\d.]))?`,
   'gi',
 );
 const ROW_START = /[ \t]+(?=\d{1,2}\. |Page (?:10|[1-9])\b|No\. \d{4}\b|Checked on\b)/g;
@@ -117,13 +126,13 @@ const toRows = (text: string): string[] =>
  */
 export function parseTypedPaper(text: string): TypedPaper[] {
   const papers: TypedPaper[] = [];
-  let paper: TypedPaper = { setNumber: '', table: null, lists: [] };
+  let paper: TypedPaper = { setNumber: '', page: null, lists: [] };
   let list: TypedList | null = null;
   // PDF viewers can put the page number and "No." of a page after its lists.
   let numbersMayFollow = false;
   const closePaper = () => {
     if (paper.setNumber || paper.lists.length > 0) papers.push(paper);
-    paper = { setNumber: '', table: null, lists: [] };
+    paper = { setNumber: '', page: null, lists: [] };
     list = null;
     numbersMayFollow = false;
   };
@@ -142,10 +151,10 @@ export function parseTypedPaper(text: string): TypedPaper[] {
         numbersMayFollow &&
         !isTitle &&
         !(setNumber && paper.setNumber) &&
-        !(page && paper.table !== null);
+        !(page && paper.page !== null);
       if (!follows && (paper.lists.length > 0 || (setNumber && paper.setNumber))) closePaper();
       if (setNumber) paper.setNumber = setNumber;
-      if (page) paper.table = Number(page);
+      if (page) paper.page = Number(page);
       if (isTitle) numbersMayFollow = true;
       continue;
     }
@@ -189,9 +198,9 @@ export function toCardDrafts(text: string): [CardDraft, CardDraft] {
   return [drafts[0] ?? EMPTY_CARD, drafts[1] ?? EMPTY_CARD];
 }
 
-/** The table named in the typed text itself. That beats whatever is selected on screen. */
-export function typedTable(text: string): number | null {
-  return parseTypedPaper(text).find((p) => p.table !== null)?.table ?? null;
+/** The page number in the typed text itself, which names the table. */
+export function typedPage(text: string): number | null {
+  return parseTypedPaper(text).find((p) => p.page !== null)?.page ?? null;
 }
 
 interface ReadList {

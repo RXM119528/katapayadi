@@ -1,72 +1,109 @@
-import { getTableColumns } from '../core/katapayadi.ts';
-import { pageMark, STANDARD_TABLE, TABLES, tableShift } from '../core/tables.ts';
+import type { ReactNode } from 'react';
+import { pageMark, STANDARD_TABLE, TABLES } from '../core/tables.ts';
 import { FIELD } from './ui.tsx';
 
-/** The letters behind each number, large enough to read on a phone. */
-export function LetterTable({ table }: { table: number }) {
+function Option({
+  checked,
+  onSelect,
+  title,
+  children,
+}: {
+  checked: boolean;
+  onSelect: () => void;
+  title: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="grid grid-cols-5 gap-2 lg:grid-cols-10" aria-label={`Table ${table}`} role="group">
-      {getTableColumns(tableShift(table)).map((c) => (
-        <div key={c.digit} className="overflow-hidden rounded-xl border-2 border-line text-center">
-          <p className="bg-marker-tint py-1.5 font-mono text-2xl font-bold">{c.digit}</p>
-          <p className="py-2 font-mono text-xl">
-            {c.row1} {c.row2}
-          </p>
-        </div>
-      ))}
-    </div>
+    <label
+      className={`flex cursor-pointer items-start gap-4 rounded-2xl border-2 p-5 ${checked ? 'border-pen bg-pen-tint' : 'border-line hover:border-pen'}`}
+    >
+      <input
+        type="radio"
+        name="page"
+        checked={checked}
+        onChange={onSelect}
+        className="mt-1.5 h-5 w-5 shrink-0 accent-pen"
+      />
+      <span className="min-w-0 space-y-1">
+        <span className="block text-xl font-bold">{title}</span>
+        <span className="block text-lg leading-relaxed">{children}</span>
+      </span>
+    </label>
   );
 }
 
-export function TablePicker({
-  table,
-  onChange,
-}: {
-  table: number;
-  onChange: (table: number) => void;
-}) {
-  return (
-    <div className="space-y-6">
-      <fieldset className="space-y-3">
-        <legend className="sr-only">Table</legend>
-        <div className="grid grid-cols-5 gap-2 lg:grid-cols-10">
-          {TABLES.map((t) => (
-            <label key={t} className="relative">
-              <input
-                type="radio"
-                name="table"
-                value={t}
-                checked={table === t}
-                onChange={() => onChange(t)}
-                className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
-              <span className="flex h-14 items-center justify-center rounded-xl border-2 border-line text-xl font-bold peer-checked:border-pen peer-checked:bg-pen peer-checked:text-white peer-hover:border-pen peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-pen">
-                {t}
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <div className="space-y-3">
-        <p className="text-xl font-bold">
-          Table {table}
-          {table === STANDARD_TABLE && ', the standard one'}
-        </p>
-        <LetterTable table={table} />
-      </div>
-    </div>
-  );
+/** What someone says about the top of their paper, while they are still typing. */
+export interface PageAnswer {
+  hasPage: boolean;
+  page: string;
+}
+
+/** Nearly all paper has no page number. A wrong answer never gives a code, see paperFormat.ts. */
+export const NO_ANSWER: PageAnswer = { hasPage: false, page: '' };
+
+/** Turns the answer into a table, or null if the page number is missing or impossible. */
+export function tableFromAnswer({ hasPage, page }: PageAnswer): number | null {
+  if (!hasPage) return STANDARD_TABLE;
+  return TABLES.find((t) => t !== STANDARD_TABLE && String(t) === page) ?? null;
 }
 
 /** Asks what the paper says, not which table was used: anyone holding the paper can answer it. */
+export function PageQuestion({
+  answer,
+  onChange,
+}: {
+  answer: PageAnswer;
+  onChange: (answer: PageAnswer) => void;
+}) {
+  return (
+    <div className="space-y-5">
+      <fieldset className="grid gap-4">
+        <legend className="mb-3 text-xl font-bold">
+          Is there a page number at the top of your paper?
+        </legend>
+        <Option
+          title="No page number"
+          checked={!answer.hasPage}
+          onSelect={() => onChange({ ...answer, hasPage: false })}
+        >
+          It uses the standard table, like all new paper.
+        </Option>
+        <Option
+          title="Yes, it says “Page” and a number"
+          checked={answer.hasPage}
+          onSelect={() => onChange({ ...answer, hasPage: true })}
+        >
+          Some paper printed on 23 December 2026 has one.
+        </Option>
+      </fieldset>
+      {answer.hasPage && (
+        <label className="block space-y-1.5">
+          <span className="block text-lg">Page number</span>
+          <input
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            value={answer.page}
+            onChange={(e) =>
+              onChange({ ...answer, page: e.target.value.replace(/\D/g, '').slice(0, 2) })
+            }
+            className={`${FIELD} max-w-32`}
+          />
+        </label>
+      )}
+    </div>
+  );
+}
+
+/** For printing another decoder card, also one for older paper with a page number. */
 export function PageSelect({
   table,
   onChange,
-  label = 'Is there a page number at the top of your paper?',
+  label,
 }: {
   table: number;
   onChange: (table: number) => void;
-  label?: string;
+  label: string;
 }) {
   return (
     <label className="block space-y-2">

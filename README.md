@@ -24,7 +24,7 @@ Disguise numeric PINs, Google 8-digit backup codes, 48-digit BitLocker keys, or 
 
 - If finding the paper would be serious, a code of 3 to 16 numbers is split over **three cards**. Any two give it back. One alone shows only its length.
 - Otherwise it goes on **one sheet** that looks like an ordinary list. Someone who knows the method can read it.
-- The app uses the standard letter table unless you choose one of nine others. The paper then says “Page 2” to “Page 10” at the top, and the decoder card shows that table. This is a matter of taste: it adds no protection.
+- New paper always uses the standard letter table. Paper printed on 23 December 2026 can say “Page 2” to “Page 10” at the top. That names one of nine other tables, which can still be read.
 - A **decoder card** always prints on its own page, so the paper can be read with a pencil, even without this app.
 - Right after printing, you type the words back from the paper to prove that it works.
 
@@ -36,7 +36,7 @@ The playground, the decoder card and the history of the method are under **Learn
 
 - Nothing you type is sent or stored. It is gone when you leave the page.
 - Two check digits on every line also cover the line's place, so a lost or swapped line always fails and a lost word is caught about 98 times in 100. See `src/core/paperFormat.ts`.
-- Printed lists carry no code names, stamps or version numbers. They show the date and time of printing, and an empty “Checked on” line to fill in by hand.
+- Printed lists carry no code names, stamps or version numbers. They show the date of printing, and an empty “Checked on” line to fill in by hand.
 - Splitting uses `crypto.getRandomValues`, and any two cards can be added up by hand. See `src/core/split2of3.ts`.
 - For cryptocurrency wallet seeds, use [codex32 (BIP-93)](https://en.bitcoin.it/wiki/BIP_0093).
 

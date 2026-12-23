@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { solveDigitBookBackup, solveDisguise, THEMES } from '../src/core/dictionary.ts';
+import { solveDisguise, THEMES } from '../src/core/dictionary.ts';
+import { isOutOfPlace, makeSheetLines, PAPER_LISTS, writeLines } from '../src/core/paperLists.ts';
 import {
   computeLuhnCheckDigit,
   decodeDisguisedText,
@@ -19,7 +20,7 @@ import {
   SINGLE_LINE,
   verifyLineCheck,
 } from '../src/core/paperFormat.ts';
-import { checkCode, parseTypedPaper, printedDate, readsBackAs, readTwoCards, readTypedPaper, toCardDrafts, typedTable } from '../src/core/readPaper.ts';
+import { checkCode, parseTypedPaper, printedDate, readsBackAs, readTwoCards, readTypedPaper, toCardDrafts, typedPage } from '../src/core/readPaper.ts';
 import { createSplit2of3, MAX_SPLIT_DIGITS, recoverFromTwoCards, type HolderBundle } from '../src/core/split2of3.ts';
 
 describe('Katapayadi v2.0 core cipher & strict validation (D2)', () => {
@@ -53,8 +54,8 @@ describe('Katapayadi v2.0 core cipher & strict validation (D2)', () => {
     expect(enc.normalizedInput).toBe('A37KQ9XZM2P7Q8R4T1W6N5B');
     expect(enc.notice).toContain('Dashes');
 
-    const backup = solveDigitBookBackup(enc.digits, 'alpha36', 'recipe', 77);
-    expect(backup.lineTexts.length).toBe(5); // 23 chars -> 5 groups of up to 5 chars
+    const backup = { plainText: makeSheetLines(enc.digits, 'alpha36', 'home', 77).join('\n') };
+    expect(backup.plainText.split('\n').length).toBe(5); // 23 chars -> 5 groups of up to 5 chars
 
     const decoded = decodePaperBackup(backup.plainText);
     expect(decoded.ok).toBe(true);
@@ -128,7 +129,7 @@ describe('paper format v2.1: mistakes on paper never give a wrong code', () => {
     { secret: lettersKey, format: 'alpha36' as const },
   ].map(({ secret, format }) => ({
     secret,
-    lines: solveDigitBookBackup(secretToDigits(secret, format).digits, format, 'recipe', 5).lineTexts,
+    lines: makeSheetLines(secretToDigits(secret, format).digits, format, 'home', 5),
   }));
 
   it('matches the worked example on the Decoder Card', () => {
@@ -140,7 +141,7 @@ describe('paper format v2.1: mistakes on paper never give a wrong code', () => {
       expect(decodePaperBackup(lines.join('\n')).secret).toBe(secret);
       expect(decodePaperBackup(lines.map((l, i) => `${i + 1}. ${l}`).join('\n')).secret).toBe(secret);
     }
-    expect(decodePaperBackup(solveDigitBookBackup('7351', 'digits', 'grocery').plainText).secret).toBe('7351');
+    expect(decodePaperBackup(makeSheetLines('7351', 'digits', 'market', 1).join('\n')).secret).toBe('7351');
   });
 
   it('always notices any lost line and any two swapped lines', () => {
@@ -269,6 +270,7 @@ describe('typing a code to save', () => {
 
   it('never changes small letters or drops symbols without asking', () => {
     expect(checkCode('a3k9')).toEqual({ status: 'small-letters', capitals: 'A3K9' });
+    for (const mixed of ['A3k9', 'Hunter2', 'aB']) expect(checkCode(mixed).status).toBe('refused');
     for (const bad of ['12#4', 'Pass!', 'é12', '１２']) expect(checkCode(bad).status).toBe('refused');
     expect(checkCode('1'.repeat(121)).status).toBe('refused');
     expect(checkCode('A'.repeat(101)).status).toBe('refused');
@@ -278,7 +280,7 @@ describe('typing a code to save', () => {
 
 describe('checking on screen before printing', () => {
   it('accepts only words that give exactly this code back', () => {
-    const { lineTexts } = solveDigitBookBackup('48291037', 'digits', 'travel', 9);
+    const lineTexts = makeSheetLines('48291037', 'digits', 'travel', 9);
     expect(readsBackAs('48291037', { lines: lineTexts })).toBe(true);
     expect(readsBackAs('48291038', { lines: lineTexts })).toBe(false);
     const { holders } = createSplit2of3('849201');
@@ -321,7 +323,7 @@ describe('choosing one of the ten tables', () => {
       const format = /^\d+$/.test(code) ? 'digits' : 'alpha36';
       const table = TABLES[n % 10]!;
       const { digits } = secretToDigits(code, format);
-      const { lineTexts } = solveDigitBookBackup(digits, format, THEMES[n % 4]!.id, n, table);
+      const lineTexts = makeSheetLines(digits, format, PAPER_LISTS[n % 3]!.id, n, table);
       expect(readsBackAs(code, { lines: lineTexts }, table)).toBe(true);
       for (const other of TABLES) {
         if (other === table) continue;
@@ -345,16 +347,16 @@ describe('choosing one of the ten tables', () => {
 
   it('finds the page number in typed text, and the paper beats the screen', () => {
     expect(pageMark(1)).toBe('');
-    expect(typedTable('Notes & Lists\nWeekend Market List\n1. Cake, Lean, Guava')).toBeNull();
+    expect(typedPage('Notes & Lists\nWeekend Market List\n1. Cake, Lean, Guava')).toBeNull();
     for (const table of [2, 10]) {
-      const { lineTexts } = solveDigitBookBackup('48291037', 'digits', 'grocery', 4, table);
+      const lineTexts = makeSheetLines('48291037', 'digits', 'market', 4, table);
       const text = [`Notes & Lists ${pageMark(table)}`, 'Weekend Market List', ...lineTexts].join('\n');
-      expect(typedTable(text)).toBe(table);
+      expect(typedPage(text)).toBe(table);
       expect(codesOf(text, table)).toEqual(['48291037']);
       const { holders } = createSplit2of3('849201', table);
       for (const top of [`Notes & Lists ${pageMark(table)} No. ${holders[0].setNumber}`, `No. ${holders[0].setNumber}\n${pageMark(table)}`]) {
         const card = `${top}\nWeekend Market List\n${holders[0].parts[0].disguisedText}`;
-        expect(typedTable(card)).toBe(table);
+        expect(typedPage(card)).toBe(table);
         expect(toCardDrafts(card)[0].setNumber).toBe(holders[0].setNumber);
       }
     }
@@ -367,6 +369,40 @@ describe('choosing one of the ten tables', () => {
         const withThisCard = wordToDigitsDense('Peakline Guava', tableShift(card));
         const corrected = [...withThisCard].map((d) => (Number(d) - (page - card) + 20) % 10).join('');
         expect(corrected).toBe(written);
+      }
+    }
+  });
+});
+
+describe('lists that look ordinary', () => {
+  it('only uses items that belong on the list, for any code', () => {
+    for (const list of PAPER_LISTS) {
+      let total = 0;
+      for (let n = 0; n < 400; n += 1) {
+        const digits = Array.from({ length: 3 + (n % 16) }, (_, i) => (n * 7919 * (i + 3) + n * i * i + (n >> i)) % 10).join('');
+        const [line] = writeLines([digits], list.id, n);
+        const items = line!.split(', ');
+        expect(items.filter((item) => isOutOfPlace(item, list.id)), line).toEqual([]);
+        expect(wordToDigitsDense(line!)).toBe(digits);
+        total += items.length;
+      }
+      expect(total).toBeGreaterThan(400);
+    }
+  });
+
+  it('keeps a title for every list ever printed', () => {
+    for (const title of ['Weekend Market List', 'Kitchen and Home', 'Coastline Field Notes', 'Sunday Pantry Soup', 'Evening Notebook']) {
+      expect(parseTypedPaper(`${title}\n1. Cake, Lean, Guava`)[0]!.lists[0]).toEqual({ heading: title, lines: ['1. Cake, Lean, Guava'] });
+    }
+  });
+
+  it('never mistakes an item for a title, a date or another printed part', () => {
+    for (const list of PAPER_LISTS) {
+      for (let n = 0; n < 300; n += 1) {
+        const [line] = writeLines([String(n * 104729 + 1e9).slice(0, 10)], list.id, n);
+        for (const item of line!.split(', ')) {
+          expect(parseTypedPaper(item)).toEqual([{ setNumber: '', page: null, lists: [{ heading: '', lines: [item] }] }]);
+        }
       }
     }
   });
@@ -442,7 +478,7 @@ describe('typing words from paper', () => {
     expect(expected).toMatchObject({ kind: 'lists', lists: [{ result: { ok: true } }] });
     const code = expected.kind === 'lists' ? expected.lists[0]!.result.secret : '';
     for (const page of [...PASTED_SHEETS, ...PASTED_SHEETS.map((p) => p.replace(/\s+/g, ' '))]) {
-      expect(typedTable(page)).toBe(3);
+      expect(typedPage(page)).toBe(3);
       const read = readTypedPaper(page, 3);
       expect(read.kind === 'lists' && read.lists.map((l) => l.result.secret)).toEqual([code]);
       // A wrong word or a lost line still fails.
@@ -468,7 +504,7 @@ describe('typing words from paper', () => {
       const pasted = `${holders.map(layout).join('\n')}\n${DECODER}`;
       for (const text of [pasted, pasted.replace(/\s+/g, ' ')]) {
         expect(parseTypedPaper(text)).toHaveLength(3);
-        expect(typedTable(text)).toBe(7);
+        expect(typedPage(text)).toBe(7);
         expect(readTypedPaper(text, 7).kind).toBe('split-card');
         expect(recoverFromTwoCards(...toCardDrafts(text), 7)).toEqual({ ok: true, secret: '849201' });
       }
