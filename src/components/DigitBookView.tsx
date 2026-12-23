@@ -338,6 +338,24 @@ export function DigitBookView({
       ? entries.find((e) => e.id === printMode.splitEntryId && e.split) ?? null
       : null;
 
+  // Explicit 1-click helper when strict D2 validation rejects letters in Digits mode or lowercase in Alphanumeric mode
+  const upperSecretCandidate = secretInput.toUpperCase();
+  const alpha36Check =
+    formError && secretInput.trim() ? secretToDigits(upperSecretCandidate, 'alpha36') : null;
+  const canSwitchBookToAlpha36 =
+    Boolean(formError) &&
+    kind === 'digits' &&
+    Boolean(alpha36Check && !alpha36Check.error);
+  const canUppercaseBookAlpha36 =
+    Boolean(formError) &&
+    kind === 'alpha36' &&
+    upperSecretCandidate !== secretInput &&
+    Boolean(alpha36Check && !alpha36Check.error);
+  const previewBookUpper =
+    upperSecretCandidate.trim().length > 16
+      ? `${upperSecretCandidate.trim().slice(0, 16)}…`
+      : upperSecretCandidate.trim();
+
   return (
     <div className="space-y-5">
       {/* Honest D6, D7 & D4 Scope Banner (Screen only — NEVER printed) */}
@@ -579,7 +597,38 @@ export function DigitBookView({
               className="flex items-start gap-2 rounded-xl border border-rose-500/50 bg-rose-950/35 p-3 text-xs text-rose-200"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              <p>{formError}</p>
+              <div className="space-y-2">
+                <p>{formError}</p>
+                {canSwitchBookToAlpha36 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKind('alpha36');
+                      if (upperSecretCandidate !== secretInput) {
+                        setSecretInput(upperSecretCandidate);
+                      }
+                      setFormError(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-stone-950 transition hover:bg-amber-400"
+                  >
+                    {upperSecretCandidate !== secretInput
+                      ? `Switch to 36-Symbol Key (${previewBookUpper})`
+                      : 'Switch to 36-Symbol Key (0–9, A–Z)'}
+                  </button>
+                )}
+                {canUppercaseBookAlpha36 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSecretInput(upperSecretCandidate);
+                      setFormError(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-stone-950 transition hover:bg-amber-400"
+                  >
+                    Convert to UPPERCASE ({previewBookUpper})
+                  </button>
+                )}
+              </div>
             </div>
           )}
 

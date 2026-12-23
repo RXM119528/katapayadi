@@ -93,7 +93,6 @@ const PRESETS: {
     mode: 'dense',
     theme: 'recipe',
     useCheckDigits: true,
-    openAdvanced: true,
   },
 ];
 
@@ -230,12 +229,31 @@ export function DisguiseStudio({
 
   const isPureMode = config.tableShift === 0 && !config.keyDigits.trim();
   const hasAdvancedActive =
-    config.format !== 'digits' ||
     config.mode !== 'dense' ||
     config.useCheckDigits ||
     config.tableShift !== 0 ||
     Boolean(config.keyDigits);
   const activeThemeMeta = THEMES.find((t) => t.id === theme) ?? THEMES[0]!;
+
+  // Explicit 1-click helper when strict D2 validation rejects letters in Digits mode or lowercase in Alphanumeric mode
+  const upperCandidate = secretInput.toUpperCase();
+  const alpha36IfUpper = useMemo(
+    () => (inputError && secretInput.trim() ? secretToDigits(upperCandidate, 'alpha36') : null),
+    [inputError, secretInput, upperCandidate],
+  );
+  const canSwitchToAlpha36 =
+    Boolean(inputError) &&
+    config.format === 'digits' &&
+    Boolean(alpha36IfUpper && !alpha36IfUpper.error);
+  const canUppercaseAlpha36 =
+    Boolean(inputError) &&
+    config.format === 'alpha36' &&
+    upperCandidate !== secretInput &&
+    Boolean(alpha36IfUpper && !alpha36IfUpper.error);
+  const previewUpper =
+    upperCandidate.trim().length > 16
+      ? `${upperCandidate.trim().slice(0, 16)}…`
+      : upperCandidate.trim();
 
   return (
     <div className="space-y-5">
@@ -255,7 +273,34 @@ export function DisguiseStudio({
             </span>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2.5">
+            {/* Format Toggle surfaced right above the input so letters are never hidden in Advanced */}
+            <div
+              role="group"
+              aria-label="Secret format"
+              className="grid grid-cols-2 gap-1.5 rounded-xl border border-stone-800 bg-stone-950/90 p-1"
+            >
+              {(
+                [
+                  { id: 'digits', label: 'Numbers (0–9)' },
+                  { id: 'alpha36', label: 'Letters & Numbers (0–9, A–Z)' },
+                ] as const
+              ).map((fmt) => (
+                <button
+                  key={fmt.id}
+                  type="button"
+                  onClick={() => onConfigChange({ format: fmt.id })}
+                  className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                    config.format === fmt.id
+                      ? 'bg-amber-500 text-stone-950 shadow-sm'
+                      : 'text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  {fmt.label}
+                </button>
+              ))}
+            </div>
+
             {config.format === 'digits' ? (
               <input
                 type="text"
@@ -278,14 +323,48 @@ export function DisguiseStudio({
                 autoComplete="off"
                 placeholder={
                   config.format === 'alpha36'
-                    ? 'e.g. A3K9X-M2P7Q (UPPERCASE A–Z & 0–9)'
+                    ? 'e.g. MAREEDU or A3K9X-M2P7Q (UPPERCASE A–Z & 0–9)'
                     : 'e.g. meet9pm'
                 }
                 className="w-full rounded-xl border border-stone-700/90 bg-stone-950/80 px-3.5 py-2.5 font-mono text-base text-amber-100 placeholder:text-stone-600 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
               />
             )}
 
-            {inputError && <p role="alert" className="text-xs text-rose-400">{inputError}</p>}
+            {inputError && (
+              <div
+                role="alert"
+                className="space-y-2 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200"
+              >
+                <p>{inputError}</p>
+                {canSwitchToAlpha36 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (upperCandidate !== secretInput) {
+                        onSecretInputChange(upperCandidate);
+                      }
+                      onConfigChange({ format: 'alpha36' });
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-stone-950 transition hover:bg-amber-400"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {upperCandidate !== secretInput
+                      ? `Switch to Letters & Numbers (${previewUpper})`
+                      : 'Switch to Letters & Numbers (0–9, A–Z)'}
+                  </button>
+                )}
+                {canUppercaseAlpha36 && (
+                  <button
+                    type="button"
+                    onClick={() => onSecretInputChange(upperCandidate)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-stone-950 transition hover:bg-amber-400"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Convert to UPPERCASE ({previewUpper})
+                  </button>
+                )}
+              </div>
+            )}
             {inputNotice && !inputError && <p className="text-xs text-amber-300/90">{inputNotice}</p>}
           </div>
 
@@ -357,9 +436,11 @@ export function DisguiseStudio({
                 </li>
                 <li>
                   <strong className="text-stone-100">3. Done!</strong>{' '}
-                  {isPureMode
-                    ? 'You only need the disguised words + the 2-row alphabet.'
-                    : `Using your personal Shift +${config.tableShift}${config.keyDigits ? ` & Mod-10 key` : ''}.`}
+                  {config.format === 'alpha36'
+                    ? 'Group digits into 2-digit pairs (00–35) on the 36-Symbol Paper Card to get back 0–9 & A–Z.'
+                    : isPureMode
+                      ? 'You only need the disguised words + the 2-row alphabet.'
+                      : `Using your personal Shift +${config.tableShift}${config.keyDigits ? ` & Mod-10 key` : ''}.`}
                 </li>
               </ol>
             </div>
@@ -390,32 +471,6 @@ export function DisguiseStudio({
 
             {showAdvanced && (
               <div className="space-y-4 border-t border-stone-800 px-3.5 py-3.5 text-xs">
-                {/* Input Format */}
-                <div className="space-y-1.5">
-                  <span className="font-semibold text-stone-300">Secret Format</span>
-                  <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-stone-800 bg-stone-950 p-1">
-                    {(
-                      [
-                        { id: 'digits', label: 'PIN / Digits (0–9)' },
-                        { id: 'alpha36', label: '36-Symbol (0–9, A–Z)' },
-                      ] as const
-                    ).map((fmt) => (
-                      <button
-                        key={fmt.id}
-                        type="button"
-                        onClick={() => onConfigChange({ format: fmt.id })}
-                        className={`rounded-md py-1 text-[11px] font-semibold transition ${
-                          config.format === fmt.id
-                            ? 'bg-amber-500 text-stone-950'
-                            : 'text-stone-400 hover:text-stone-200'
-                        }`}
-                      >
-                        {fmt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
                 {/* Density Mode */}
                 <div className="space-y-1.5">
                   <span className="font-semibold text-stone-300">Encoding Mode</span>
