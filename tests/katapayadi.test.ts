@@ -19,7 +19,7 @@ import {
   SINGLE_LINE,
   verifyLineCheck,
 } from '../src/core/paperFormat.ts';
-import { checkCode, readsBackAs, readTwoCards, readTypedPaper, toCardDrafts, typedTable } from '../src/core/readPaper.ts';
+import { checkCode, parseTypedPaper, printedDate, readsBackAs, readTwoCards, readTypedPaper, toCardDrafts, typedTable } from '../src/core/readPaper.ts';
 import { createSplit2of3, MAX_SPLIT_DIGITS, recoverFromTwoCards, type HolderBundle } from '../src/core/split2of3.ts';
 
 describe('Katapayadi v2.0 core cipher & strict validation (D2)', () => {
@@ -418,6 +418,61 @@ describe('typing words from paper', () => {
     expect(codes(body.join('\n'))).toEqual(['A3K9XM2P7QZZ']);
     expect(codes(['Notes & Lists', ...LETTERS_SHEET.split('\n')].join('\n'))).toEqual(['A3K9XM2P7QZZ']);
     expect(codes(body.join('\n').replaceAll(', ', ',\n'))).toEqual(['A3K9XM2P7QZZ']);
+  });
+
+  // Copied from saved PDFs with the "select all" of Chrome, and with a program that puts the
+  // page number last. The third is the page as it is printed since 23 December 2026.
+  const DECODER = [
+    'O F F L I N E H A N D - D E C O D I N G RE F ERE N C E · A DA PTE D FR O M 683 C E',
+    'KATAPAYADI PAPER DECODER CARD',
+    'Row 1 D F G H J K L M B C',
+    'This table is for paper that says “Page 9” at the top.',
+  ].join('\n');
+  const SHEET_LINES = '1. Dip, Peas, Rye, Pecan, Sage, Dew\n2. Afar, Curry, Juice, Loaf, Oak, View';
+  const PASTED_SHEETS = [
+    `Notes & Lists Page 3\nWeekend Market List\n${SHEET_LINES}\n${DECODER}`,
+    `Notes & Lists\n\nWeekend Market List\n${SHEET_LINES}\n\nPage 3\n\n\f${DECODER}`,
+    `Notes & Lists\nPage 3\nWednesday, December 23, 2026, 8:05\u202fPM\nWeekend Market List\n${SHEET_LINES}\nChecked on\n${DECODER}`,
+    `Notes & Lists\nPage 3\nWednesday, December 23, 2026, 8:05 PM\nWeekend Market List\n${SHEET_LINES}\nChecked on Dec 24`,
+  ];
+
+  it('reads a whole page pasted from a saved PDF, with or without the decoder card', () => {
+    const [plain] = PASTED_SHEETS;
+    const expected = readTypedPaper(SHEET_LINES, 3);
+    expect(expected).toMatchObject({ kind: 'lists', lists: [{ result: { ok: true } }] });
+    const code = expected.kind === 'lists' ? expected.lists[0]!.result.secret : '';
+    for (const page of [...PASTED_SHEETS, ...PASTED_SHEETS.map((p) => p.replace(/\s+/g, ' '))]) {
+      expect(typedTable(page)).toBe(3);
+      const read = readTypedPaper(page, 3);
+      expect(read.kind === 'lists' && read.lists.map((l) => l.result.secret)).toEqual([code]);
+      // A wrong word or a lost line still fails.
+      for (const damage of [page.replace('Pecan', 'Cake'), page.replace(/2\. Afar.*?View/, '')]) {
+        expect(damage).not.toBe(page);
+        const bad = readTypedPaper(damage, 3);
+        expect(bad.kind === 'lists' && bad.lists.some((l) => l.result.ok)).toBe(false);
+      }
+    }
+    expect(parseTypedPaper(`${plain}\n${plain}`)).toHaveLength(2);
+  });
+
+  it('reads split cards pasted from a saved PDF, also with the numbers after the lists', () => {
+    const { holders } = createSplit2of3('849201', 7);
+    const date = printedDate(new Date(2026, 4, 3, 9, 5));
+    const lists = (h: HolderBundle) => h.parts.map((p) => `${p.title}\n${p.disguisedText}`).join('\n');
+    const layouts = [
+      (h: HolderBundle) => `Notes & Lists\nPage 7 · No. ${h.setNumber}\n${date}\n${lists(h)}\nChecked on`,
+      (h: HolderBundle) => `Notes & Lists\n${lists(h)}\nPage 7 No. ${h.setNumber}`,
+      (h: HolderBundle) => `Notes & Lists\n${lists(h)}\nNo. ${h.setNumber}\nPage 7`,
+    ];
+    for (const layout of layouts) {
+      const pasted = `${holders.map(layout).join('\n')}\n${DECODER}`;
+      for (const text of [pasted, pasted.replace(/\s+/g, ' ')]) {
+        expect(parseTypedPaper(text)).toHaveLength(3);
+        expect(typedTable(text)).toBe(7);
+        expect(readTypedPaper(text, 7).kind).toBe('split-card');
+        expect(recoverFromTwoCards(...toCardDrafts(text), 7)).toEqual({ ok: true, secret: '849201' });
+      }
+    }
   });
 
   it('asks about the "No." before trusting anything that could be part of a split card', () => {

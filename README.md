@@ -36,7 +36,7 @@ The playground, the decoder card and the history of the method are under **Learn
 
 - Nothing you type is sent or stored. It is gone when you leave the page.
 - Two check digits on every line also cover the line's place, so a lost or swapped line always fails and a lost word is caught about 98 times in 100. See `src/core/paperFormat.ts`.
-- Printed lists carry no code names, stamps or version numbers. The small empty square is there to tick after checking.
+- Printed lists carry no code names, stamps or version numbers. They show the date and time of printing, and an empty “Checked on” line to fill in by hand.
 - Splitting uses `crypto.getRandomValues`, and any two cards can be added up by hand. See `src/core/split2of3.ts`.
 - For cryptocurrency wallet seeds, use [codex32 (BIP-93)](https://en.bitcoin.it/wiki/BIP_0093).
 

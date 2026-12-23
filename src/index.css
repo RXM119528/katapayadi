@@ -130,6 +130,14 @@
     padding: 20px !important;
   }
 
+  /* An ordinary page without a frame, as someone would print a shopping list. */
+  .print-list-page {
+    font-family: Georgia, Cambria, "Times New Roman", Times, serif;
+    border: 0 !important;
+    margin: 0.8in 0.9in !important;
+    padding: 0 !important;
+  }
+
   .print-only-card .font-mono {
     font-family: ui-monospace, Consolas, "Courier New", monospace;
   }
