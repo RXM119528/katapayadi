@@ -22,7 +22,7 @@ Disguise numeric PINs, Google 8-digit backup codes, 48-digit BitLocker keys, or 
 
 **Save a code on paper.** Type a code. The app works out by itself whether it is only numbers or has letters too (0–9, A–Z), and refuses anything it cannot keep exactly.
 
-- If finding the paper would be serious, a code of up to 16 numbers is split over **three cards**. Any two give it back. One alone shows only its length.
+- If finding the paper would be serious, a code of 3 to 16 numbers is split over **three cards**. Any two give it back. One alone shows only its length.
 - Otherwise it goes on **one sheet** that looks like an ordinary list. Someone who knows the method can read it.
 - A **decoder card** always prints on its own page, so the paper can be read with a pencil, even without this app.
 - Right after printing, you type the words back from the paper to prove that it works.

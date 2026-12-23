@@ -186,8 +186,8 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
                     can read your code. If that would be serious, don’t save it this way.
                   </p>
                   <p>
-                    Splitting a code over three cards is safer, but it only works for codes of up to
-                    16 numbers without letters.
+                    Splitting a code over three cards is safer, but it only works for codes of 3
+                    to 16 numbers without letters.
                   </p>
                 </Notice>
                 <button type="button" onClick={newSheet} className={PRIMARY}>

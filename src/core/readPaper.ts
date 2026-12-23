@@ -1,6 +1,6 @@
 import { THEMES } from './dictionary.ts';
 import { MAX_BACKUP_DIGITS, MAX_BACKUP_SYMBOLS, decodePaperBackup, type PaperDecodeResult } from './paperFormat.ts';
-import { cleanSetNumber, MAX_SPLIT_DIGITS, readSection } from './split2of3.ts';
+import { cleanSetNumber, MAX_SPLIT_DIGITS, MIN_SPLIT_DIGITS, readSection } from './split2of3.ts';
 import { secretToDigits, type BackupFormat } from './katapayadi.ts';
 
 /* ---------- Typing a code to save ---------- */
@@ -36,7 +36,8 @@ export function checkCode(input: string): CodeCheck {
     code,
     digits: secretToDigits(code, format).digits,
     format,
-    canSplit: format === 'digits' && code.length <= MAX_SPLIT_DIGITS,
+    canSplit:
+      format === 'digits' && code.length >= MIN_SPLIT_DIGITS && code.length <= MAX_SPLIT_DIGITS,
     changed: code !== input.trim(),
   };
 }

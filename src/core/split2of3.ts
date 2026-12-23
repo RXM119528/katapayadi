@@ -3,6 +3,8 @@ import { decodeDisguisedText } from './katapayadi.ts';
 import { CHECK_LENGTH, computeLineCheck, SINGLE_LINE, verifyLineCheck } from './paperFormat.ts';
 
 export const MAX_SPLIT_DIGITS = 16;
+/** Shorter codes are not offered a split: there are too few words to keep the cards distinct. */
+export const MIN_SPLIT_DIGITS = 3;
 
 export type ShareLabel = 'A' | 'B' | 'C';
 
@@ -70,6 +72,15 @@ function secureSeed(): number {
   return buf[0]!;
 }
 
+/** Words without their vowels, so a harmless slip such as "bay" for "boy" still counts as equal. */
+const skeletons = (text: string) =>
+  text
+    .toLowerCase()
+    .split(/[^a-z']+/)
+    .map((w) => w.replace(/[aeiouy']/g, ''))
+    .filter(Boolean);
+const sameWords = (a: string, b: string) => skeletons(a).join(' ') === skeletons(b).join(' ');
+
 /**
  * Replicated additive mod-10 2-of-3 secret sharing (D4 consensus):
  * - Pick uniform random r1 (Part A) and r2 (Part B) via crypto.getRandomValues.
@@ -122,9 +133,24 @@ export function createSplit2of3(rawSecret: string): Split2of3Result {
     };
   };
 
+  // Short parts can hold the same digits by chance. Their words must still differ, or two
+  // different cards would look like one card typed twice. Only words are redrawn, never digits.
+  const makeDistinctPart = (label: ShareLabel, digits: string, others: SplitPart[]): SplitPart => {
+    const twins = others.filter((o) => o.digits === digits);
+    let part = makePart(label, digits);
+    for (
+      let tries = 0;
+      tries < 60 && twins.some((t) => sameWords(t.disguisedText, part.disguisedText));
+      tries += 1
+    ) {
+      part = makePart(label, digits);
+    }
+    return part;
+  };
+
   const partA = makePart('A', r1);
-  const partB = makePart('B', r2);
-  const partC = makePart('C', r3);
+  const partB = makeDistinctPart('B', r2, [partA]);
+  const partC = makeDistinctPart('C', r3, [partA, partB]);
 
   // Random and unrelated to the secret, so printing it reveals nothing.
   const setNumber = secureRandomDigits(4);
@@ -163,19 +189,6 @@ export function readSection(text: string): string | null {
 export function cleanSetNumber(value: string): string {
   return value.replace(/\D/g, '');
 }
-
-/** Words without their vowels, so a harmless slip such as "bay" for "boy" still counts as equal. */
-const skeletons = (text: string) =>
-  text
-    .toLowerCase()
-    .split(/[^a-z']+/)
-    .map((w) => w.replace(/[aeiouy']/g, ''))
-    .filter(Boolean);
-const sameWords = (a: string, b: string) => skeletons(a).join(' ') === skeletons(b).join(' ');
-const anyWordInCommon = (a: string, b: string) => {
-  const words = new Set(skeletons(a));
-  return skeletons(b).some((w) => words.has(w));
-};
 
 /**
  * Gets a split number back from any two of the three cards. The person never has to say which
@@ -224,7 +237,7 @@ export function recoverFromTwoCards(first: TypedCard, second: TypedCard): CardsR
   if (matchingWords.length > 0) shared = matchingWords;
   const isSameCard = shared.some(([i, j]) => {
     const [p, q] = [1 - i, 1 - j] as [0 | 1, 0 | 1];
-    return a[p] === b[q] && anyWordInCommon(first.sections[p], second.sections[q]);
+    return a[p] === b[q] && sameWords(first.sections[p], second.sections[q]);
   });
   if (isSameCard) {
     return fail('This looks like the same card typed twice. Type two different cards. If they are different, try the third one.');

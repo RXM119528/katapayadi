@@ -199,7 +199,7 @@ const typed = (h: HolderBundle) => ({
 
 describe('2-of-3 hand-computable replicated mod-10 split (D4)', () => {
   it('recovers the exact secret from all 3 holder pairs with identical shared words', () => {
-    const samples = ['5', '2891', '0000', '849201', '48291037', '1234567890123456'];
+    const samples = ['507', '2891', '0000', '849201', '48291037', '1234567890123456'];
     for (const secret of samples) {
       const split = createSplit2of3(secret);
       const [h1, h2, h3] = split.holders;
@@ -261,6 +261,7 @@ describe('typing a code to save', () => {
   it('tells numbers and letters apart by itself', () => {
     expect(checkCode('4829-1037')).toMatchObject({ status: 'ok', code: '48291037', format: 'digits', canSplit: true });
     expect(checkCode('A3K9X-M2P7Q')).toMatchObject({ status: 'ok', code: 'A3K9XM2P7Q', format: 'alpha36', canSplit: false });
+    expect(checkCode('42')).toMatchObject({ status: 'ok', canSplit: false });
     expect(checkCode('1'.repeat(MAX_SPLIT_DIGITS + 1))).toMatchObject({ status: 'ok', canSplit: false });
   });
 
