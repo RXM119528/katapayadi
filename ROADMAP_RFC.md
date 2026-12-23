@@ -143,6 +143,15 @@ The app changed after the debate, first with safety fixes and then with a simple
 | D4, D5, D7 | "Check my paper" asks for the words typed from the printed page, and the app decodes them. For split cards it reads two cards and asks the owner to compare the third by eye. Pencil decoding is still possible with the decoder card, and the pilot tests it separately. |
 | D6 | Notes from v1 no longer decode. The owner chose to support only the current paper format, so paper printed before 2026-12-23 cannot be read. |
 
+### Later decision by the owner: choosing a letter table (2026-12-23)
+
+After the debate closed, the owner decided that people can choose one of ten letter tables when they save a code. The agents did not vote on this. It replaces the "no table shift" part of D6 and is an exception to the feature freeze in D12.
+
+- **Choosing:** the step comes right after typing the code. Table 1, the standard table, is already selected. Tables 2 to 10 are the same table with its letters moved along.
+- **On the paper:** the chosen table is printed at the top as "Page 2" to "Page 10". No page number means Table 1, so sheets already printed in the current format still read the same. The decoder card shows the chosen table.
+- **Reading with the wrong table:** the check digits also depend on the table, so correctly typed words fail with any other table. If the words fit a different table, the app asks the reader to check the page number before it shows a code.
+- **Not a security feature:** the page number is on the paper and there are only ten tables, so this does not make the paper safer. Real protection still comes from splitting the code over three cards, or from keeping a sheet and its decoder card apart.
+
 ### What is left
 
 1. **Family pilot (D9): not run yet.** The plan is in [docs/PILOT_PLAN.md](docs/PILOT_PLAN.md).
