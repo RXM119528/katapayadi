@@ -1,4 +1,4 @@
-import { FileText, Files, Printer, Shuffle } from 'lucide-react';
+import { Printer, Shuffle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { solveDigitBookBackup, THEMES } from '../core/dictionary.ts';
 import { checkCode, readsBackAs } from '../core/readPaper.ts';
@@ -6,7 +6,7 @@ import { createSplit2of3, SHARE_THEME_MAP, type Split2of3Result } from '../core/
 import { DecoderCard } from './PaperCardView.tsx';
 import { PaperReader } from './PaperReader.tsx';
 import { Steps } from './Steps.tsx';
-import { FIELD, Heading, LINK, Notice, Panel, PRIMARY, SECONDARY } from './ui.tsx';
+import { FIELD, Heading, LINK, Notice, Panel, PaperSlip, PRIMARY, SECONDARY } from './ui.tsx';
 
 type Step = 'code' | 'serious' | 'print' | 'check' | 'done';
 const STEP_NAMES = [
@@ -89,7 +89,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
 
   return (
     <>
-      <div className="no-print grid gap-6 md:grid-cols-[16rem_minmax(0,1fr)]">
+      <div className="no-print grid gap-8 md:grid-cols-[17rem_minmax(0,1fr)] md:gap-12">
         <Steps names={STEP_NAMES} current={STEP_NUMBER[step]} />
         {step === 'code' && (
           <Panel>
@@ -103,7 +103,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
               }}
             >
               <div className="space-y-2">
-                <label htmlFor="code" className="block text-base text-stone-300">
+                <label htmlFor="code" className="block text-lg leading-relaxed text-soft">
                   A PIN, a backup code or a recovery key. Numbers, or numbers and letters.
                 </label>
                 <input
@@ -116,7 +116,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="For example 4829 or A3K9X-M2P7Q"
-                  className={`${FIELD} font-mono text-xl text-amber-200 placeholder:font-sans placeholder:text-base`}
+                  className={`${FIELD} font-mono text-2xl font-bold placeholder:font-sans placeholder:text-lg placeholder:font-normal`}
                 />
               </div>
 
@@ -141,16 +141,16 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
                 </Notice>
               )}
               {checked.status === 'ok' && checked.changed && (
-                <p className="text-base text-stone-300">
+                <p className="text-lg text-soft">
                   Spaces and dashes are left out. You will get back{' '}
-                  <strong className="break-all font-mono text-amber-200">{checked.code}</strong>.
+                  <strong className="break-all font-mono text-ink">{checked.code}</strong>.
                 </p>
               )}
 
               <button type="submit" disabled={checked.status !== 'ok'} className={PRIMARY}>
                 Next
               </button>
-              <p className="text-base text-stone-400">
+              <p className="text-lg leading-relaxed text-soft">
                 Your code stays on this screen. It is never sent or stored anywhere, and it is gone
                 when you close this page.
               </p>
@@ -163,15 +163,15 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
             {checked.canSplit ? (
               <>
                 <Heading>Would it be serious if someone found this paper?</Heading>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-5 lg:grid-cols-2">
                   <Choice
-                    icon={<Files className="h-7 w-7" />}
+                    papers={3}
                     title="Yes, it would"
                     text="You get three cards for three different places. Any two bring your code back. One alone gives away only how long it is."
                     onClick={newCards}
                   />
                   <Choice
-                    icon={<FileText className="h-7 w-7" />}
+                    papers={1}
                     title="No, not really"
                     text="You get one sheet that looks like an ordinary list. Someone who knows this method could read it."
                     onClick={newSheet}
@@ -213,7 +213,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
                 <p>
                   Checked on screen: {paper.kind === 'cards' ? 'any two of these cards' : 'these words'}{' '}
                   give back{' '}
-                  <strong className="break-all font-mono text-amber-200">
+                  <strong className="break-all font-mono text-ink">
                     {checked.status === 'ok' && checked.code}
                   </strong>
                   . After printing, you check the paper itself.
@@ -224,8 +224,8 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
                 <p>These words don’t give your code back. Press “Use other words”.</p>
               </Notice>
             )}
-            <p className="text-base text-stone-300">
-              A <strong className="text-stone-100">decoder card</strong> prints with it, on its own
+            <p className="text-lg leading-relaxed text-soft">
+              A <strong className="text-ink">decoder card</strong> prints with it, on its own
               page. It explains how to read the words with a pencil, even without this app.
             </p>
             <Notice tone="info">
@@ -257,7 +257,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
         {step === 'check' && paper && checked.status === 'ok' && (
           <Panel>
             <Heading>Check my paper</Heading>
-            <p className="text-base text-stone-300">
+            <p className="text-lg leading-relaxed text-soft">
               Pick up what you just printed. The words are hidden here, so this shows that your code
               really comes back from the paper.
             </p>
@@ -280,7 +280,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
             <Notice tone="good">
               <p>Your code came back from the paper.</p>
             </Notice>
-            <ul className="list-disc space-y-3 pl-6 text-lg leading-relaxed text-stone-200">
+            <ul className="list-disc space-y-4 pl-6 text-xl leading-relaxed marker:text-pen">
               {paper.kind === 'cards' ? (
                 <>
                   <li>
@@ -317,12 +317,12 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
 }
 
 function Choice({
-  icon,
+  papers,
   title,
   text,
   onClick,
 }: {
-  icon: React.ReactNode;
+  papers: number;
   title: string;
   text: string;
   onClick: () => void;
@@ -331,41 +331,57 @@ function Choice({
     <button
       type="button"
       onClick={onClick}
-      className="flex flex-col gap-2 rounded-2xl border-2 border-stone-700 bg-stone-950/60 p-5 text-left transition hover:border-amber-500 focus-visible:border-amber-500"
+      className="group flex flex-col rounded-2xl border-2 border-line bg-white text-left transition-colors hover:border-pen"
     >
-      <span className="text-amber-400">{icon}</span>
-      <span className="text-xl font-bold text-stone-50">{title}</span>
-      <span className="text-base leading-relaxed text-stone-300">{text}</span>
+      <span
+        aria-hidden
+        className="flex h-36 w-full items-center justify-center gap-3 rounded-t-[0.875rem] bg-marker-tint transition-colors group-hover:bg-marker"
+      >
+        {Array.from({ length: papers }, (_, i) => (
+          <span
+            key={i}
+            className="flex h-24 w-[4.5rem] flex-col gap-2 rounded-sm border border-line bg-white p-2.5 shadow-sm"
+          >
+            <span className="h-1.5 w-3/4 rounded-full bg-ink" />
+            <span className="h-1 w-full rounded-full bg-line" />
+            <span className="h-1 w-5/6 rounded-full bg-line" />
+            <span className="h-1 w-full rounded-full bg-line" />
+          </span>
+        ))}
+      </span>
+      <span className="space-y-2 p-6">
+        <span className="block text-2xl font-bold text-pen">{title}</span>
+        <span className="block text-lg leading-relaxed">{text}</span>
+      </span>
     </button>
   );
 }
 
 function PaperPreview({ paper }: { paper: Paper }) {
-  const box = 'rounded-xl bg-[#faf7f0] p-4 font-editorial text-stone-900';
   if (paper.kind === 'sheet') {
     return (
-      <div className={box}>
-        <p className="font-bold">{paper.title}</p>
-        <ol className="mt-2 list-decimal space-y-1 pl-6 text-lg">
+      <PaperSlip className="p-6 sm:p-8">
+        <p className="border-b border-line pb-3 text-xl font-bold">{paper.title}</p>
+        <ol className="mt-4 list-decimal space-y-2 pl-8 text-xl leading-relaxed">
           {paper.lines.map((line, i) => (
             <li key={i}>{line}</li>
           ))}
         </ol>
-      </div>
+      </PaperSlip>
     );
   }
   return (
-    <div className="grid gap-3 md:grid-cols-3">
+    <div className="grid gap-5 lg:grid-cols-3">
       {paper.split.holders.map((holder) => (
-        <div key={holder.holderNumber} className={`${box} space-y-2`}>
+        <PaperSlip key={holder.holderNumber} className="space-y-3 p-5">
           <p className="text-right font-mono text-sm">No. {holder.setNumber}</p>
           {holder.parts.map((part) => (
             <div key={part.label}>
-              <p className="text-sm font-bold italic">{part.title}</p>
-              <p>{part.disguisedText}</p>
+              <p className="font-bold italic">{part.title}</p>
+              <p className="text-lg">{part.disguisedText}</p>
             </div>
           ))}
-        </div>
+        </PaperSlip>
       ))}
     </div>
   );

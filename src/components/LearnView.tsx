@@ -24,10 +24,10 @@ export function LearnView() {
   });
 
   return (
-    <div className="space-y-5">
-      <div className="no-print space-y-4">
+    <div className="space-y-8">
+      <div className="no-print space-y-6">
         <Heading>How it works</Heading>
-        <p className="max-w-2xl text-lg leading-relaxed text-stone-300">
+        <p className="max-w-2xl text-xl leading-relaxed text-soft">
           Every consonant stands for a number, and vowels don’t count. So “Peak line” is P, K, L, N,
           which means 2891. The idea comes from India and is over 1,300 years old.
         </p>
@@ -38,10 +38,10 @@ export function LearnView() {
               type="button"
               aria-pressed={topic === t.id}
               onClick={() => setTopic(t.id)}
-              className={`min-h-11 rounded-xl border px-4 py-2 text-base font-semibold transition ${
+              className={`min-h-12 rounded-full border-2 px-5 py-2 text-lg font-bold transition-colors ${
                 topic === t.id
-                  ? 'border-amber-500 bg-amber-500/15 text-amber-200'
-                  : 'border-stone-700 text-stone-300 hover:text-amber-200'
+                  ? 'border-pen bg-pen text-white'
+                  : 'border-line text-ink hover:border-pen hover:text-pen'
               }`}
             >
               {t.label}
@@ -50,6 +50,7 @@ export function LearnView() {
         </div>
       </div>
       {topic === 'play' && (
+        <div className="light-colours">
         <DisguiseStudio
           secretInput={secretInput}
           onSecretInputChange={setSecretInput}
@@ -59,9 +60,14 @@ export function LearnView() {
           onConfigChange={(patch) => setConfig((prev) => ({ ...prev, ...patch }))}
           onOpenPaperCard={() => setTopic('card')}
         />
+        </div>
       )}
       {topic === 'card' && <PaperCardView />}
-      {topic === 'history' && <HistoricalPlayground />}
+      {topic === 'history' && (
+        <div className="light-colours">
+          <HistoricalPlayground />
+        </div>
+      )}
     </div>
   );
 }

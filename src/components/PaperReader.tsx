@@ -94,12 +94,12 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
           read();
         }}
       >
-        <label htmlFor="paper-words" className="block text-lg font-semibold text-stone-100">
+        <label htmlFor="paper-words" className="block text-xl font-bold">
           Type the words from your paper, one line at a time
         </label>
         <textarea
           id="paper-words"
-          rows={5}
+          rows={4}
           autoComplete="off"
           spellCheck={false}
           value={text}
@@ -194,7 +194,7 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
                     <li
                       key={i}
                       className={`flex justify-between gap-3 rounded-lg px-3 py-2 ${
-                        line.valid ? 'text-stone-300' : 'bg-rose-500/20 font-semibold text-rose-50'
+                        line.valid ? 'text-soft' : 'bg-white font-bold text-bad'
                       }`}
                     >
                       <span>{line.text}</span>
@@ -264,7 +264,7 @@ function Answer({
   return (
     <Notice tone="good">
       <p className="font-semibold">{heading ? `The code in “${heading}”:` : 'Your code is:'}</p>
-      <p className="break-all font-mono text-3xl font-bold tracking-wider text-amber-300">{code}</p>
+      <p className="break-all font-mono text-4xl font-bold tracking-wide text-ink">{code}</p>
       {children}
     </Notice>
   );
@@ -313,7 +313,7 @@ function TwoCards({
         setResult(next);
       }}
     >
-      <p className="text-lg text-stone-200">
+      <p className="text-xl leading-relaxed">
         {check
           ? 'Pick any two of your three cards and type what is on them.'
           : 'Your code is split over three cards. Type what is on any two of them.'}
@@ -325,11 +325,11 @@ function TwoCards({
           return (
             <fieldset
               key={index}
-              className="space-y-3 rounded-xl border border-stone-700 bg-stone-950/50 p-4"
+              className="min-w-0 space-y-4 rounded-2xl border-2 border-line p-5"
             >
-              <legend className="px-2 text-lg font-bold text-amber-300">{name}</legend>
+              <legend className="px-2 text-xl font-bold">{name}</legend>
               <label className="block space-y-1.5">
-                <span className="text-base text-stone-200">Number at the top</span>
+                <span className="text-lg">Number at the top</span>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -342,7 +342,7 @@ function TwoCards({
               </label>
               {([0, 1] as const).map((part) => (
                 <label key={part} className="block space-y-1.5">
-                  <span className="text-base text-stone-200">
+                  <span className="text-lg">
                     {part === 0 ? 'Words in the first box' : 'Words in the second box'}
                   </span>
                   <textarea

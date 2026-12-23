@@ -1,23 +1,100 @@
 @import "tailwindcss";
 
+/* Atkinson Hyperlegible is drawn so that 0 and O, or 1, I and l, can't be mixed up. That matters
+   for codes. Only the Latin files are included, so the app stays one small offline file. */
+@font-face {
+  font-family: "Atkinson Next";
+  src: url("@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+}
+@font-face {
+  font-family: "Atkinson Mono";
+  src: url("@fontsource/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+}
+@font-face {
+  font-family: "Atkinson Mono";
+  src: url("@fontsource/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+}
+
+/* Ballpoint blue, highlighter yellow and white paper. */
+@theme {
+  --font-sans: "Atkinson Next", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Atkinson Mono", Consolas, monospace;
+  --color-ink: #1b2140;
+  --color-soft: #545a75;
+  --color-line: #c9ccda;
+  --color-pen: #2340b8;
+  --color-pen-dark: #182e8c;
+  --color-pen-tint: #edf0fc;
+  --color-marker: #ffd84d;
+  --color-marker-tint: #fff5cc;
+  --color-good: #17683f;
+  --color-good-tint: #e6f5ec;
+  --color-bad: #a8202e;
+  --color-bad-tint: #fdecec;
+}
+
 @layer base {
   html {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
-    color-scheme: dark;
+    color-scheme: light;
+    scroll-behavior: auto;
   }
 
   body {
     margin: 0;
     min-height: 100dvh;
-    background:
-      radial-gradient(circle at 20% -5%, rgba(245, 158, 11, 0.11), transparent 45%),
-      radial-gradient(circle at 85% 5%, rgba(217, 119, 6, 0.08), transparent 40%),
-      #120f0c;
+    background: #fff;
+    color: var(--color-ink);
   }
 
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-pen);
+    outline-offset: 3px;
+  }
+
+  /* Serif type is kept for words that are, or will be, on paper. */
   .font-editorial {
     font-family: Georgia, Cambria, "Times New Roman", Times, serif;
   }
+}
+
+/* The playground and history pages were drawn for a dark page. Turning their colours around here
+   gives them the same light look without a second set of classes. */
+.light-colours {
+  --color-white: var(--color-ink);
+  --color-stone-950: #fff;
+  --color-stone-900: #f5f6fb;
+  --color-stone-800: #d9dce8;
+  --color-stone-700: #c2c6d8;
+  --color-stone-600: #767c96;
+  --color-stone-500: #61677f;
+  --color-stone-400: #545a75;
+  --color-stone-300: #3d4360;
+  --color-stone-200: #2b3152;
+  --color-stone-100: var(--color-ink);
+  --color-amber-100: var(--color-pen-dark);
+  --color-amber-200: var(--color-pen-dark);
+  --color-amber-300: var(--color-pen);
+  --color-amber-400: var(--color-pen);
+  --color-amber-500: var(--color-pen);
+  --color-emerald-200: var(--color-good);
+  --color-emerald-300: var(--color-good);
+  --color-emerald-400: var(--color-good);
+  --color-emerald-950: #bfe6cf;
+  --color-sky-200: var(--color-soft);
+  --color-sky-300: var(--color-soft);
+  --color-sky-400: var(--color-soft);
+  --color-cyan-200: var(--color-soft);
+  --color-cyan-300: var(--color-soft);
+  --color-cyan-400: var(--color-soft);
+  --color-rose-200: var(--color-bad);
+  --color-rose-950: #f8c9cd;
 }
 
 /* Black-on-white layout for printed sheets, split cards and the decoder card */
@@ -42,6 +119,7 @@
   }
 
   .print-only-card {
+    font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     display: block !important;
     box-shadow: none !important;
     border: 2px solid #1c1917 !important;
@@ -50,6 +128,10 @@
     max-width: 100% !important;
     margin: 0.45in !important;
     padding: 20px !important;
+  }
+
+  .print-only-card .font-mono {
+    font-family: ui-monospace, Consolas, "Courier New", monospace;
   }
 
   .print-page-break {

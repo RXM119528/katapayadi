@@ -2,6 +2,7 @@ import { Printer } from 'lucide-react';
 import { ALPHA36_CHARS, getTableColumns } from '../core/katapayadi.ts';
 import { CHECK_MULTIPLIERS, computeLineCheck, SINGLE_LINE } from '../core/paperFormat.ts';
 import { SHARE_THEME_MAP } from '../core/split2of3.ts';
+import { PRIMARY } from './ui.tsx';
 
 /** The printable card. It goes out with every backup, on a page of its own. */
 export function DecoderCard({ printOnly = false }: { printOnly?: boolean }) {
@@ -9,7 +10,7 @@ export function DecoderCard({ printOnly = false }: { printOnly?: boolean }) {
   const columns = getTableColumns(0);
 
   return (
-    <article className={`print-only-card mx-auto max-w-3xl rounded-2xl border-2 border-stone-700 bg-[#faf7f0] p-5 text-stone-900 shadow-2xl sm:p-7 ${printOnly ? 'hidden' : ''}`}>
+    <article className={`print-only-card mx-auto max-w-3xl rounded-2xl border-2 border-stone-700 bg-white p-5 text-stone-900 sm:p-7 ${printOnly ? 'hidden' : ''}`}>
       {/* Card Header */}
       <header className="flex items-start justify-between gap-4 border-b-2 border-stone-900 pb-3">
         <div className="min-w-0">
@@ -166,17 +167,17 @@ export function DecoderCard({ printOnly = false }: { printOnly?: boolean }) {
 export function PaperCardView() {
   return (
     <div className="space-y-4">
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-800 bg-[#1a1511] p-4">
-        <p className="max-w-xl text-sm text-stone-300">
+      <div className="no-print flex flex-wrap items-center justify-between gap-5">
+        <p className="max-w-xl text-lg leading-relaxed text-soft">
           With this card, anyone can read your sheets with a pencil, even without this app. It
           prints with every code you save. Keep it apart from the sheets.
         </p>
         <button
           type="button"
           onClick={() => window.print()}
-          className="inline-flex h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-sm font-bold text-stone-950 transition hover:bg-amber-400"
+          className={PRIMARY}
         >
-          <Printer className="h-4 w-4" />
+          <Printer className="h-5 w-5" />
           Print another card
         </button>
       </div>

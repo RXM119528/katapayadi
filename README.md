@@ -49,3 +49,5 @@ npm run dev       # Local dev server (http://localhost:5174)
 npm test          # Run the tests
 npm run build     # Builds self-contained single-file dist/index.html
 ```
+
+The app uses the [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont/) typefaces (SIL Open Font License 1.1).
