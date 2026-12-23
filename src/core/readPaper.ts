@@ -1,6 +1,20 @@
 import { THEMES } from './dictionary.ts';
-import { MAX_BACKUP_DIGITS, MAX_BACKUP_SYMBOLS, decodePaperBackup, type PaperDecodeResult } from './paperFormat.ts';
-import { cleanSetNumber, MAX_SPLIT_DIGITS, MIN_SPLIT_DIGITS, readSection } from './split2of3.ts';
+import {
+  MAX_BACKUP_DIGITS,
+  MAX_BACKUP_SYMBOLS,
+  decodePaperBackup,
+  type PaperDecodeResult,
+} from './paperFormat.ts';
+import { STANDARD_TABLE, TABLES } from './tables.ts';
+import {
+  cleanSetNumber,
+  MAX_SPLIT_DIGITS,
+  MIN_SPLIT_DIGITS,
+  readSection,
+  recoverFromTwoCards,
+  type CardsResult,
+  type HolderBundle,
+} from './split2of3.ts';
 import { secretToDigits, type BackupFormat } from './katapayadi.ts';
 
 /* ---------- Typing a code to save ---------- */
@@ -53,14 +67,17 @@ export interface TypedList {
 export interface TypedPaper {
   /** The "No." printed at the top of a split card. A single sheet has none. */
   setNumber: string;
+  /** The table named by "Page" at the top, if that was typed too. */
+  table: number | null;
   lists: TypedList[];
 }
 
 const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const HEADINGS = THEMES.map((t) => squash(t.headerPreview));
 const isHeading = (line: string) => HEADINGS.includes(squash(line).replace(/ \d+$/, ''));
-/** The top row of a page: "Notes & Lists", "No. 3954", or both. */
-const TOP_ROW = /^(?:notes (?:and )?lists)?(?: ?(?:no|number)? ?(\d{4}))?$/;
+/** The top row of a page: "Notes & Lists", "Page 3" and "No. 3954", or any of them. */
+const TOP_ROW =
+  /^(?:notes (?:and )?lists)?(?: ?page (10|[1-9]))?(?: ?(?:no|number)? ?(\d{4}))?(?: ?page (10|[1-9]))?$/;
 
 /**
  * Sorts typed text into pages and lists. Headings, page tops and line numbers are printed on
@@ -68,11 +85,11 @@ const TOP_ROW = /^(?:notes (?:and )?lists)?(?: ?(?:no|number)? ?(\d{4}))?$/;
  */
 export function parseTypedPaper(text: string): TypedPaper[] {
   const papers: TypedPaper[] = [];
-  let paper: TypedPaper = { setNumber: '', lists: [] };
+  let paper: TypedPaper = { setNumber: '', table: null, lists: [] };
   let list: TypedList | null = null;
   const closePaper = () => {
     if (paper.setNumber || paper.lists.length > 0) papers.push(paper);
-    paper = { setNumber: '', lists: [] };
+    paper = { setNumber: '', table: null, lists: [] };
     list = null;
   };
 
@@ -81,8 +98,10 @@ export function parseTypedPaper(text: string): TypedPaper[] {
     if (!line) continue;
     const top = squash(line).match(TOP_ROW);
     if (top && squash(line)) {
-      if (paper.lists.length > 0 || (top[1] && paper.setNumber)) closePaper();
-      if (top[1]) paper.setNumber = top[1];
+      const [, pageBefore, setNumber, pageAfter] = top;
+      if (paper.lists.length > 0 || (setNumber && paper.setNumber)) closePaper();
+      if (setNumber) paper.setNumber = setNumber;
+      if (pageBefore || pageAfter) paper.table = Number(pageBefore ?? pageAfter);
       continue;
     }
     if (isHeading(line)) {
@@ -125,18 +144,54 @@ export function toCardDrafts(text: string): [CardDraft, CardDraft] {
   return [drafts[0] ?? EMPTY_CARD, drafts[1] ?? EMPTY_CARD];
 }
 
+/** The table named in the typed text itself. That beats whatever is selected on screen. */
+export function typedTable(text: string): number | null {
+  return parseTypedPaper(text).find((p) => p.table !== null)?.table ?? null;
+}
+
+interface ReadList {
+  heading: string;
+  result: PaperDecodeResult;
+}
+
 export type ReadResult =
   | { kind: 'empty' }
   | { kind: 'only-numbers' }
   /** Has a "No." at the top: one of three split cards. */
   | { kind: 'split-card' }
-  /**
-   * `couldBeSplit`: one section of a split card also reads as a correct short code. Only the
-   * "No." at the top of the paper tells them apart, so ask before showing anything.
-   */
-  | { kind: 'lists'; lists: { heading: string; result: PaperDecodeResult }[]; couldBeSplit: boolean };
+  | {
+      kind: 'lists';
+      lists: ReadList[];
+      /**
+       * One section of a split card also reads as a correct short code. Only the "No." at the
+       * top of the paper tells them apart, so ask before showing anything.
+       */
+      couldBeSplit: boolean;
+      /**
+       * Other tables that fit these words, when the chosen one does not. Never used to show a
+       * code: the person has to find that page number on the paper first.
+       */
+      fits: number[];
+    };
 
-export function readTypedPaper(text: string): ReadResult {
+function readLists(typed: TypedList[], table: number): ReadList[] {
+  return typed.flatMap((l) => {
+    const result = decodePaperBackup(l.lines.join('\n'), table);
+    // Several short lists typed without their headings: each line stands on its own.
+    if (
+      !result.ok &&
+      l.lines.length > 1 &&
+      l.lines.every((line) => readSection(line, table) !== null)
+    ) {
+      return l.lines.map((line) => ({ heading: '', result: decodePaperBackup(line, table) }));
+    }
+    return [{ heading: l.heading, result }];
+  });
+}
+
+const allRead = (lists: ReadList[]) => lists.every((l) => l.result.ok);
+
+export function readTypedPaper(text: string, table = STANDARD_TABLE): ReadResult {
   if (!text.trim()) return { kind: 'empty' };
   if (!/[A-Za-z]/.test(text)) return { kind: 'only-numbers' };
   const papers = parseTypedPaper(text);
@@ -144,14 +199,7 @@ export function readTypedPaper(text: string): ReadResult {
 
   const typed = papers.flatMap((p) => p.lists);
   if (typed.length === 0) return { kind: 'empty' };
-  const lists = typed.flatMap((l) => {
-    const result = decodePaperBackup(l.lines.join('\n'));
-    // Several short lists typed without their headings: each line stands on its own.
-    if (!result.ok && l.lines.length > 1 && l.lines.every((line) => readSection(line) !== null)) {
-      return l.lines.map((line) => ({ heading: '', result: decodePaperBackup(line) }));
-    }
-    return [{ heading: l.heading, result }];
-  });
+  const lists = readLists(typed, table);
   const couldBeSplit = lists.some(
     ({ result }) =>
       result.ok &&
@@ -159,5 +207,38 @@ export function readTypedPaper(text: string): ReadResult {
       result.format === 'digits' &&
       result.secret.length <= MAX_SPLIT_DIGITS,
   );
-  return { kind: 'lists', lists, couldBeSplit };
+  const fits = allRead(lists)
+    ? []
+    : TABLES.filter((t) => t !== table && allRead(readLists(typed, t)));
+  return { kind: 'lists', lists, couldBeSplit, fits };
+}
+
+/** Like readTypedPaper, for two split cards. */
+export function readTwoCards(
+  cards: [CardDraft, CardDraft],
+  table = STANDARD_TABLE,
+): { result: CardsResult; fits: number[] } {
+  const result = recoverFromTwoCards(...cards, table);
+  const fits = result.ok
+    ? []
+    : TABLES.filter((t) => t !== table && recoverFromTwoCards(...cards, t).ok);
+  return { result, fits };
+}
+
+export type MadePaper = { lines: string[] } | { cards: readonly HolderBundle[] };
+
+/** Reads freshly made words back before they are printed, using every pair of split cards. */
+export function readsBackAs(code: string, made: MadePaper, table = STANDARD_TABLE): boolean {
+  if ('lines' in made) {
+    const read = readTypedPaper(made.lines.join('\n'), table);
+    return read.kind === 'lists' && read.lists.length === 1 && read.lists[0]!.result.secret === code;
+  }
+  const typed = made.cards.map((c): CardDraft => ({
+    setNumber: c.setNumber,
+    sections: [c.parts[0].disguisedText, c.parts[1].disguisedText],
+  }));
+  return typed.every((card, i) => {
+    const { result } = readTwoCards([card, typed[(i + 1) % typed.length]!], table);
+    return result.ok && result.secret === code;
+  });
 }

@@ -46,10 +46,10 @@ export function HistoricalPlayground() {
   return (
     <div className="space-y-5">
       {/* Historical Framing Card */}
-      <section className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-[#1d1610] to-[#14100d] p-5 sm:p-6">
+      <section className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-stone-950 to-stone-900 p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-300">
               <BookOpen className="h-3.5 w-3.5" />
               Haridatta (~683 CE) → Kerala School of Astronomy &amp; Mathematics
             </div>
@@ -183,7 +183,7 @@ export function HistoricalPlayground() {
         {/* Step 2: Right-to-Left Reversal ("Ankanam vamato gatih") */}
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-stone-800 bg-stone-950/75 p-3.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">
               Forward Syllables (Left → Right)
             </p>
             <p className="mt-1.5 break-all font-mono text-lg font-bold tracking-widest text-stone-300">
@@ -191,7 +191,7 @@ export function HistoricalPlayground() {
             </p>
           </div>
           <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-3.5">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-300">
               <ArrowLeftRight className="h-3.5 w-3.5" />
               Reversed (aṅkānāṁ vāmato gatiḥ) → π
             </p>
@@ -199,7 +199,7 @@ export function HistoricalPlayground() {
               {formattedPartialPi}
             </p>
             {revealedCount === SADRATNAMALA_PI_STEPS.length && (
-              <p className="mt-1 text-[11px] text-emerald-200/80">
+              <p className="mt-1 text-xs text-emerald-200/80">
                 Exact π to 17 decimal places (3.14159265358979324) — hidden in 18 syllables!
               </p>
             )}
@@ -208,7 +208,7 @@ export function HistoricalPlayground() {
       </section>
 
       {/* Authentic 4-Row Sanskrit Katapayadi Reference */}
-      <section className="rounded-2xl border border-stone-800 bg-[#1a1511] p-5">
+      <section className="rounded-2xl border border-stone-800 bg-stone-950 p-5">
         <h3 className="text-sm font-bold text-stone-100">
           Authentic Sanskrit Kaṭapayādi Matrix (Why It’s Named “Ka-Ṭa-Pa-Ya-Ādi”)
         </h3>
