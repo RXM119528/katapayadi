@@ -1,5 +1,4 @@
 export type EncodingMode = 'dense' | 'natural';
-export type InputFormat = 'digits' | 'alpha36' | 'text' | 'hex';
 export type BackupFormat = 'digits' | 'alpha36';
 
 export interface TableColumn {
@@ -136,7 +135,7 @@ export function verifyLuhn(digitsWithCheck: string): boolean {
 }
 
 /**
- * Hand-computable Vigenere-mod-10 digit shift (Playground puzzle & v1 compatibility only).
+ * Hand-computable Vigenere-mod-10 digit shift (Playground puzzle only).
  * Encode: (d + k) mod 10. Decode: (d - k + 10) mod 10.
  */
 export function applyDigitKey(
@@ -168,9 +167,8 @@ export interface SecretEncodeResult {
  * - digits: allows 0-9 plus spaces/dashes (dropped with visible notice); refuses letters/symbols.
  * - alpha36: allows 0-9 and UPPERCASE A-Z (00..35) plus spaces/dashes (dropped with notice);
  *   strictly refuses lowercase and other symbols per D2 consensus.
- * - text / hex: retained for Playground / v1 legacy decoding only (not paper-guaranteed).
  */
-export function secretToDigits(input: string, format: InputFormat): SecretEncodeResult {
+export function secretToDigits(input: string, format: BackupFormat): SecretEncodeResult {
   const trimmed = input.trim();
   if (!trimmed) return { digits: '', normalizedInput: '' };
 
@@ -195,127 +193,65 @@ export function secretToDigits(input: string, format: InputFormat): SecretEncode
     };
   }
 
-  if (format === 'alpha36') {
-    const hasSeparators = /[\s-]/.test(trimmed);
-    const stripped = trimmed.replace(/[\s-]/g, '');
-    if (!stripped) {
-      return { digits: '', normalizedInput: '', error: 'Enter at least one character (0–9, A–Z).' };
-    }
-    const lowerMatch = stripped.match(/[a-z]/);
-    if (lowerMatch) {
-      return {
-        digits: '',
-        normalizedInput: '',
-        error: `Lowercase "${lowerMatch[0]}" is not supported in 36-Symbol Alphanumeric mode. Use UPPERCASE A–Z and 0–9 only (dashes/spaces are allowed).`,
-      };
-    }
-    const badMatch = stripped.match(/[^0-9A-Z]/);
-    if (badMatch) {
-      return {
-        digits: '',
-        normalizedInput: '',
-        error: `Unsupported character "${badMatch[0]}" in 36-Symbol Alphanumeric mode. Only 0–9 and uppercase A–Z are supported.`,
-      };
-    }
-    let digits = '';
-    for (const ch of stripped) {
-      const idx = ALPHA36_CHARS.indexOf(ch);
-      digits += String(idx).padStart(2, '0');
-    }
+  const hasSeparators = /[\s-]/.test(trimmed);
+  const stripped = trimmed.replace(/[\s-]/g, '');
+  if (!stripped) {
+    return { digits: '', normalizedInput: '', error: 'Enter at least one character (0–9, A–Z).' };
+  }
+  const lowerMatch = stripped.match(/[a-z]/);
+  if (lowerMatch) {
     return {
-      digits,
-      normalizedInput: stripped,
-      notice: hasSeparators ? 'Dashes and spaces were dropped (will not appear when decoded).' : undefined,
+      digits: '',
+      normalizedInput: '',
+      error: `Lowercase "${lowerMatch[0]}" is not supported in 36-Symbol Alphanumeric mode. Use UPPERCASE A–Z and 0–9 only (dashes/spaces are allowed).`,
     };
   }
-
-  if (format === 'hex') {
-    const hasSeparators = /[\s:-]/.test(trimmed);
-    const cleanHex = trimmed.replace(/^0x/i, '').replace(/[\s:-]/g, '').toLowerCase();
-    if (!/^[0-9a-f]+$/.test(cleanHex)) {
-      return {
-        digits: '',
-        normalizedInput: '',
-        error: 'Hex keys may only contain 0–9 and A–F.',
-      };
-    }
-    const decimal = BigInt(`0x1${cleanHex}`).toString(10);
+  const badMatch = stripped.match(/[^0-9A-Z]/);
+  if (badMatch) {
     return {
-      digits: decimal,
-      normalizedInput: cleanHex,
-      notice: hasSeparators ? 'Separators were removed before hex conversion.' : undefined,
+      digits: '',
+      normalizedInput: '',
+      error: `Unsupported character "${badMatch[0]}" in 36-Symbol Alphanumeric mode. Only 0–9 and uppercase A–Z are supported.`,
     };
   }
-
-  // Legacy printable ASCII text -> 2 digits per char (charCode - 32 => 00..94)
   let digits = '';
-  for (const ch of trimmed) {
-    const code = ch.charCodeAt(0);
-    if (code < 32 || code > 126) {
-      return {
-        digits: '',
-        normalizedInput: '',
-        error: `Character "${ch}" is outside standard printable ASCII (32–126).`,
-      };
-    }
-    digits += String(code - 32).padStart(2, '0');
+  for (const ch of stripped) {
+    const idx = ALPHA36_CHARS.indexOf(ch);
+    digits += String(idx).padStart(2, '0');
   }
-  return { digits, normalizedInput: trimmed };
+  return {
+    digits,
+    normalizedInput: stripped,
+    notice: hasSeparators ? 'Dashes and spaces were dropped (will not appear when decoded).' : undefined,
+  };
 }
 
-export function digitsToSecret(digits: string, format: InputFormat): { value: string; error?: string } {
+export function digitsToSecret(digits: string, format: BackupFormat): { value: string; error?: string } {
   if (!digits) return { value: '' };
 
   if (format === 'digits') {
     return { value: digits };
   }
 
-  if (format === 'alpha36') {
-    if (digits.length % 2 !== 0) {
+  if (digits.length % 2 !== 0) {
+    return {
+      value: '',
+      error: 'Decoded 36-symbol digit count must be even (2 digits per character).',
+    };
+  }
+  let out = '';
+  for (let i = 0; i < digits.length; i += 2) {
+    const pair = digits.slice(i, i + 2);
+    const val = Number(pair);
+    if (Number.isNaN(val) || val > 35) {
       return {
         value: '',
-        error: 'Decoded 36-symbol digit count must be even (2 digits per character).',
+        error: `Invalid 36-symbol pair "${pair}" (valid range is 00–35). Check for a transcription typo.`,
       };
     }
-    let out = '';
-    for (let i = 0; i < digits.length; i += 2) {
-      const pair = digits.slice(i, i + 2);
-      const val = Number(pair);
-      if (Number.isNaN(val) || val > 35) {
-        return {
-          value: '',
-          error: `Invalid 36-symbol pair "${pair}" (valid range is 00–35). Check for a transcription typo.`,
-        };
-      }
-      out += ALPHA36_CHARS[val]!;
-    }
-    return { value: out };
+    out += ALPHA36_CHARS[val]!;
   }
-
-  if (format === 'hex') {
-    try {
-      const hexWithPrefix = BigInt(digits).toString(16);
-      if (!hexWithPrefix.startsWith('1') || hexWithPrefix.length < 2) {
-        return { value: '', error: 'Decoded digits do not represent a valid v1 hex key.' };
-      }
-      return { value: hexWithPrefix.slice(1) };
-    } catch {
-      return { value: '', error: 'Could not convert decoded digits to hex.' };
-    }
-  }
-
-  if (digits.length % 2 !== 0) {
-    return { value: '', error: 'Decoded ASCII digit count must be even (2 digits per character).' };
-  }
-  let text = '';
-  for (let i = 0; i < digits.length; i += 2) {
-    const offset = Number(digits.slice(i, i + 2));
-    if (offset > 94) {
-      return { value: '', error: `Invalid ASCII offset "${digits.slice(i, i + 2)}" (max 94).` };
-    }
-    text += String.fromCharCode(offset + 32);
-  }
-  return { value: text };
+  return { value: out };
 }
 
 export interface LineDecodeResult {
@@ -342,11 +278,6 @@ export interface DecodeOptions {
   keyDigits?: string;
   useCheckDigits?: boolean;
   perLineCheck?: boolean;
-  /**
-   * 'v2' (default): check digit was computed BEFORE applying personal key.
-   * 'v1': legacy mode where check digit was computed AFTER applying personal key.
-   */
-  checksumOrder?: 'v2' | 'v1';
 }
 
 export function extractWordsFromLine(line: string): string[] {
@@ -365,8 +296,8 @@ export function isSinglePlainWord(word: string): boolean {
 }
 
 /**
- * Decodes disguised text back to digits, supporting both v2 (pre-key check digits &
- * per-line Digit Book checks) and v1 legacy notes (post-key check digits).
+ * Decodes disguised text back to digits. The optional check digits and key are the
+ * Playground's; printed sheets carry their own checks, see paperFormat.ts.
  */
 export function decodeDisguisedText(text: string, options: DecodeOptions): DecodeResult {
   const {
@@ -375,7 +306,6 @@ export function decodeDisguisedText(text: string, options: DecodeOptions): Decod
     keyDigits = '',
     useCheckDigits = true,
     perLineCheck = mode === 'natural',
-    checksumOrder = 'v2',
   } = options;
 
   const lines = text
@@ -406,9 +336,8 @@ export function decodeDisguisedText(text: string, options: DecodeOptions): Decod
     };
   }
 
-  // In v2 order (pre-key check), reverse personal key BEFORE checking Luhn!
+  // The check digit is computed before the puzzle key, so undo the key first.
   const cleanKey = keyDigits.replace(/\D/g, '');
-  const reverseBeforeCheck = checksumOrder === 'v2' && cleanKey.length > 0;
 
   let keyCursor = 0;
   const lineResults: LineDecodeResult[] = [];
@@ -416,7 +345,7 @@ export function decodeDisguisedText(text: string, options: DecodeOptions): Decod
 
   for (const entry of rawLineDigitsList) {
     let working = entry.rawDigits;
-    if (reverseBeforeCheck) {
+    if (cleanKey) {
       let unshifted = '';
       for (let i = 0; i < working.length; i += 1) {
         const d = Number(working[i]);
@@ -450,9 +379,7 @@ export function decodeDisguisedText(text: string, options: DecodeOptions): Decod
 
   if (useCheckDigits && perLineCheck) {
     const combinedPayload = lineResults.map((l) => l.payloadDigits).join('');
-    const secretDigits = reverseBeforeCheck
-      ? combinedPayload
-      : applyDigitKey(combinedPayload, cleanKey, 'decode');
+    const secretDigits = combinedPayload;
     const allValid = failedLines.length === 0;
     return {
       ok: allValid,
@@ -469,9 +396,7 @@ export function decodeDisguisedText(text: string, options: DecodeOptions): Decod
   if (useCheckDigits) {
     const valid = verifyLuhn(combinedWorking);
     const payload = combinedWorking.slice(0, -1);
-    const secretDigits = reverseBeforeCheck
-      ? payload
-      : applyDigitKey(payload, cleanKey, 'decode');
+    const secretDigits = payload;
     return {
       ok: valid,
       rawDigits: allRawDigits,
@@ -483,9 +408,7 @@ export function decodeDisguisedText(text: string, options: DecodeOptions): Decod
     };
   }
 
-  const secretDigits = reverseBeforeCheck
-    ? combinedWorking
-    : applyDigitKey(combinedWorking, cleanKey, 'decode');
+  const secretDigits = combinedWorking;
   return {
     ok: true,
     rawDigits: allRawDigits,

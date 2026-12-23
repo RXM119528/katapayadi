@@ -543,7 +543,7 @@ export function solveDisguise(options: SolveOptions): DisguiseSolution {
 }
 
 /**
- * Encodes a Digit Book backup entry (D2 & D6: always Shift +0, no personal key,
+ * Encodes a code for a printed sheet (D2 & D6: always Shift +0, no personal key,
  * two check digits per line that also cover the line's place, see paperFormat.ts).
  */
 export function solveDigitBookBackup(

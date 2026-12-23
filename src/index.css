@@ -20,16 +20,19 @@
   }
 }
 
-/* Crisp black-on-white heirloom print layout for Paper Card, Digit Book, and 2-of-3 Holder Cards */
+/* Black-on-white layout for printed sheets, split cards and the decoder card */
 @media print {
   @page {
     size: portrait;
-    margin: 0.45in;
+    /* With no page margin, browsers leave out their own header and footer. Those would print
+       this site's name and address on a page that must look like an ordinary list. */
+    margin: 0;
   }
 
   body {
     background: #ffffff !important;
     color: #111111 !important;
+    min-height: 0 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -45,7 +48,7 @@
     background: #ffffff !important;
     color: #111111 !important;
     max-width: 100% !important;
-    margin: 0 !important;
+    margin: 0.45in !important;
     padding: 20px !important;
   }
 

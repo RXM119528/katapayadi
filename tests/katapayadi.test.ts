@@ -3,10 +3,8 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { solveDigitBookBackup, solveDisguise, THEMES } from '../src/core/dictionary.ts';
 import {
-  applyDigitKey,
   computeLuhnCheckDigit,
   decodeDisguisedText,
-  digitsToSecret,
   isSinglePlainWord,
   secretToDigits,
   verifyLuhn,
@@ -19,7 +17,8 @@ import {
   decodePaperBackup,
   SINGLE_LINE,
 } from '../src/core/paperFormat.ts';
-import { createSplit2of3, recoverFromTwoHolders } from '../src/core/split2of3.ts';
+import { checkCode, readTypedPaper, toCardDrafts } from '../src/core/readPaper.ts';
+import { createSplit2of3, MAX_SPLIT_DIGITS, recoverFromTwoCards, type HolderBundle } from '../src/core/split2of3.ts';
 
 describe('Katapayadi v2.0 core cipher & strict validation (D2)', () => {
   it('maps English consonants accurately using the 2-row table', () => {
@@ -77,11 +76,10 @@ describe('Katapayadi v2.0 core cipher & strict validation (D2)', () => {
     expect(verifyLuhn('29810')).toBe(false);
   });
 
-  it('supports v2 pre-key check digits AND legacy v1 post-key notes', () => {
+  it('reads Playground notes in every theme, mode, table shift and key', () => {
     const secret = '01234567894165';
     const key = '314';
 
-    // v2 order (check computed BEFORE applying key) across all themes, modes & shifts
     for (const theme of THEMES) {
       for (const mode of ['dense', 'natural'] as const) {
         for (let shift = 0; shift <= 9; shift += 1) {
@@ -101,7 +99,6 @@ describe('Katapayadi v2.0 core cipher & strict validation (D2)', () => {
             keyDigits: key,
             useCheckDigits: true,
             perLineCheck: mode === 'natural',
-            checksumOrder: 'v2',
           });
 
           expect(decoded.ok).toBe(true);
@@ -110,38 +107,6 @@ describe('Katapayadi v2.0 core cipher & strict validation (D2)', () => {
         }
       }
     }
-
-    // Legacy v1 note: key applied BEFORE check digit
-    const v1Shifted = applyDigitKey('4165', '314', 'encode');
-    const v1Note = solveDisguise({
-      digits: v1Shifted,
-      mode: 'dense',
-      theme: 'grocery',
-      tableShift: 2,
-      useCheckDigits: true,
-    });
-    const decodedV1 = decodeDisguisedText(v1Note.plainText, {
-      mode: 'dense',
-      tableShift: 2,
-      keyDigits: '314',
-      useCheckDigits: true,
-      perLineCheck: false,
-      checksumOrder: 'v1',
-    });
-    expect(decodedV1.ok).toBe(true);
-    expect(decodedV1.secretDigits).toBe('4165');
-  });
-
-  it('round-trips legacy v1 hex keys and ASCII text cleanly in Decoder', () => {
-    const hexWithLeadingZeros = '009f86d081884c7d659a2feaa0c55ad0';
-    const asDigits = secretToDigits(hexWithLeadingZeros, 'hex');
-    expect(asDigits.error).toBeUndefined();
-    expect(digitsToSecret(asDigits.digits, 'hex').value).toBe(hexWithLeadingZeros);
-
-    const textSecret = 'Meet@9pm!';
-    const textDigits = secretToDigits(textSecret, 'text');
-    expect(textDigits.error).toBeUndefined();
-    expect(digitsToSecret(textDigits.digits, 'text').value).toBe(textSecret);
   });
 
   it('decodes the authentic Kerala School Sadratnamala Sanskrit verse to exact pi (17 decimals)', () => {
@@ -226,9 +191,15 @@ describe('paper format v2.1: mistakes on paper never give a wrong code', () => {
   });
 });
 
+/** What a person types from one printed card. */
+const typed = (h: HolderBundle) => ({
+  setNumber: h.setNumber,
+  sections: [h.parts[0].disguisedText, h.parts[1].disguisedText] as [string, string],
+});
+
 describe('2-of-3 hand-computable replicated mod-10 split (D4)', () => {
   it('recovers the exact secret from all 3 holder pairs with identical shared words', () => {
-    const samples = ['5', '2891', '0000', '849201', '48291037', '1234567890123456'];
+    const samples = ['507', '2891', '0000', '849201', '48291037', '1234567890123456'];
     for (const secret of samples) {
       const split = createSplit2of3(secret);
       const [h1, h2, h3] = split.holders;
@@ -243,10 +214,7 @@ describe('2-of-3 hand-computable replicated mod-10 split (D4)', () => {
         [h2, h3],
         [h3, h1],
       ] as const) {
-        const res = recoverFromTwoHolders(x, y);
-        expect(res.ok).toBe(true);
-        expect(res.sharedWordsMatch).toBe(true);
-        expect(res.secret).toBe(secret);
+        expect(recoverFromTwoCards(typed(x), typed(y))).toEqual({ ok: true, secret });
       }
     }
   });
@@ -262,30 +230,112 @@ describe('2-of-3 hand-computable replicated mod-10 split (D4)', () => {
     while (run1.setNumber === run2.setNumber || run1.parts.B.digits === run2.parts.B.digits) {
       run2 = createSplit2of3('849201');
     }
-    const mixed = recoverFromTwoHolders(run1.holders[0], run2.holders[1]);
-    expect(mixed.ok).toBe(false);
-    expect(mixed.error).toContain('do not belong together');
+    const [card, other] = [typed(run1.holders[0]), typed(run2.holders[1])];
+    expect(recoverFromTwoCards(card, other)).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('do not belong together'),
+    });
 
-    // Even if someone copies the wrong number, the shared section still gives it away.
-    const relabelled = { ...run2.holders[1], setNumber: run1.setNumber };
-    const mixedAgain = recoverFromTwoHolders(run1.holders[0], relabelled);
-    expect(mixedAgain.ok).toBe(false);
-    expect(mixedAgain.error).toContain('different on the two cards');
+    // Even if someone copies the wrong number, the lists still give it away.
+    const relabelled = { ...other, setNumber: run1.setNumber };
+    expect(recoverFromTwoCards(card, relabelled).ok).toBe(false);
   });
 
-  it('still reads older cards, including the r1 === r3 edge case', () => {
-    // Construct manual edge case: secret=5, A=2, B=1, C=2 (check digits: 2->6, 1->8, 2->6)
-    const partA = solveDisguise({ digits: '2', mode: 'dense', theme: 'grocery', useCheckDigits: true }).plainText;
-    const partB = solveDisguise({ digits: '1', mode: 'dense', theme: 'recipe', useCheckDigits: true }).plainText;
-    const partC = solveDisguise({ digits: '2', mode: 'dense', theme: 'travel', useCheckDigits: true }).plainText;
+  it('accepts the lists of a card in either order, and never the same card twice', () => {
+    const flip = (c: ReturnType<typeof typed>) => ({
+      ...c,
+      sections: [c.sections[1], c.sections[0]] as [string, string],
+    });
+    for (let n = 0; n < 60; n += 1) {
+      const secret = String(1000 + n * 37);
+      const [h1, h2] = createSplit2of3(secret).holders.map(typed) as [ReturnType<typeof typed>, ReturnType<typeof typed>];
+      expect(recoverFromTwoCards(flip(h1), h2)).toEqual({ ok: true, secret });
+      expect(recoverFromTwoCards(h1, flip(h2))).toEqual({ ok: true, secret });
+      expect(recoverFromTwoCards(h1, h1).ok).toBe(false);
+      expect(recoverFromTwoCards(h1, flip(h1)).ok).toBe(false);
+    }
+  });
+});
 
-    const h1 = { parts: [{ label: 'A' as const, disguisedText: partA }, { label: 'B' as const, disguisedText: partB }] };
-    const h2 = { parts: [{ label: 'B' as const, disguisedText: partB }, { label: 'C' as const, disguisedText: partC }] };
+describe('typing a code to save', () => {
+  it('tells numbers and letters apart by itself', () => {
+    expect(checkCode('4829-1037')).toMatchObject({ status: 'ok', code: '48291037', format: 'digits', canSplit: true });
+    expect(checkCode('A3K9X-M2P7Q')).toMatchObject({ status: 'ok', code: 'A3K9XM2P7Q', format: 'alpha36', canSplit: false });
+    expect(checkCode('42')).toMatchObject({ status: 'ok', canSplit: false });
+    expect(checkCode('1'.repeat(MAX_SPLIT_DIGITS + 1))).toMatchObject({ status: 'ok', canSplit: false });
+  });
 
-    const recovered = recoverFromTwoHolders(h1, h2, { olderCards: true });
-    expect(recovered.ok).toBe(true);
-    expect(recovered.sharedLabel).toBe('B');
-    expect(recovered.secret).toBe('5');
+  it('never changes small letters or drops symbols without asking', () => {
+    expect(checkCode('a3k9')).toEqual({ status: 'small-letters', capitals: 'A3K9' });
+    for (const bad of ['12#4', 'Pass!', 'é12', '１２']) expect(checkCode(bad).status).toBe('refused');
+    expect(checkCode('1'.repeat(121)).status).toBe('refused');
+    expect(checkCode('A'.repeat(101)).status).toBe('refused');
+    expect(checkCode(' - ').status).toBe('empty');
+  });
+});
+
+describe('typing words from paper', () => {
+  const codes = (text: string) => {
+    const r = readTypedPaper(text);
+    return r.kind === 'lists' ? r.lists.map((l) => l.result.secret) : r.kind;
+  };
+
+  // Copied from pages printed by the version published on 23 December 2026 (9eacd2c).
+  // These must keep working for good.
+  const PIN_SHEET = [
+    'Weekend Market List',
+    '1. Cake, Lean, Guava',
+  ].join('\n');
+  const LETTERS_SHEET = [
+    'Weekend Market List',
+    '1. Name, Yam, Dip, Yuzu, Yam, Lid, Donut',
+    '2. Cocoa, Yam, Cocoa, Gum, Juice, Tomato',
+    '3. Day, Aged, Steady',
+  ].join('\n');
+  const CARD_1 = [
+    'Notes & Lists No. 3434',
+    'Weekend Market List',
+    'Nut, Jade, Day, Aioli, Dew',
+    'Sunday Pantry Soup',
+    'Way peel seal ounce Ivy',
+  ].join('\n');
+  const CARD_2 = [
+    'Notes & Lists No. 3434',
+    'Sunday Pantry Soup',
+    'Way peel seal ounce Ivy',
+    'Coastline Field Notes',
+    'Late dark ounce zoo',
+  ].join('\n');
+
+  it('reads sheets printed by the version of 23 December 2026', () => {
+    expect(codes(PIN_SHEET)).toEqual(['2891']);
+    expect(codes(LETTERS_SHEET)).toEqual(['A3K9XM2P7QZZ']);
+    expect(codes(`${PIN_SHEET}\n${LETTERS_SHEET}`)).toEqual(['2891', 'A3K9XM2P7QZZ']);
+    expect(codes(CARD_1)).toBe('split-card');
+    expect(recoverFromTwoCards(...toCardDrafts(`${CARD_1}\n${CARD_2}`))).toEqual({ ok: true, secret: '849201' });
+  });
+
+  it('ignores headings and page tops, and joins a wrapped numbered line', () => {
+    const body = LETTERS_SHEET.split('\n').slice(1);
+    expect(codes(body.join('\n'))).toEqual(['A3K9XM2P7QZZ']);
+    expect(codes(['Notes & Lists', ...LETTERS_SHEET.split('\n')].join('\n'))).toEqual(['A3K9XM2P7QZZ']);
+    expect(codes(body.join('\n').replaceAll(', ', ',\n'))).toEqual(['A3K9XM2P7QZZ']);
+  });
+
+  it('asks about the "No." before trusting anything that could be part of a split card', () => {
+    for (const line of CARD_1.split('\n').filter((_, i) => i === 2 || i === 4)) {
+      expect(readTypedPaper(line)).toMatchObject({ kind: 'lists', couldBeSplit: true });
+    }
+    const wordsOnly = CARD_1.split('\n').filter((_, i) => i === 2 || i === 4).join('\n');
+    expect(readTypedPaper(wordsOnly)).toMatchObject({ kind: 'lists', couldBeSplit: true });
+    expect(toCardDrafts(wordsOnly)[0].sections).toEqual(wordsOnly.split('\n'));
+    expect(readTypedPaper(LETTERS_SHEET)).toMatchObject({ couldBeSplit: false });
+  });
+
+  it('gives no code for a plain word, a bare number or a damaged sheet', () => {
+    expect(codes('MAREEDU')).toEqual(['']);
+    expect(codes('242891')).toBe('only-numbers');
+    expect(codes(LETTERS_SHEET.split('\n').slice(0, -1).join('\n'))).toEqual(['']);
   });
 });
 
@@ -302,7 +352,7 @@ describe('D7 & D8 security and privacy guardrails', () => {
     return out;
   }
 
-  it('D7: keeps Digit Book strictly in memory with zero browser storage or URL state', () => {
+  it('D7: keeps codes strictly in memory with zero browser storage or URL state', () => {
     const forbidden = /\b(localStorage|sessionStorage|indexedDB)\s*\.|\bdocument\.cookie\b|\bhistory\.(pushState|replaceState)\b/;
     for (const file of collectTsFiles(srcDir)) {
       const stripped = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
@@ -310,22 +360,13 @@ describe('D7 & D8 security and privacy guardrails', () => {
     }
   });
 
-  it('D8: shows glance-obscurity warning in-app only and never prints it on disguised sheets', () => {
-    const digitBookSrc = readFileSync(join(srcDir, 'components', 'DigitBookView.tsx'), 'utf8');
-    const printMarker = '{/* PRINT-ONLY SHEET 1:';
-    const splitIdx = digitBookSrc.indexOf(printMarker);
-    expect(splitIdx).toBeGreaterThan(0);
-
-    const screenSection = digitBookSrc.slice(0, splitIdx);
-    const printSection = digitBookSrc.slice(splitIdx).replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
-
-    // Explicit warning appears in screen-only UI
-    expect(screenSection).toContain('Glance-only obscurity, not cryptographic protection');
-    // Printed disguised sheets NEVER mention Katapayadi or obscurity warnings
-    expect(printSection.toLowerCase()).not.toContain('katapayadi');
-    expect(printSection.toLowerCase()).not.toContain('obscurity');
-    expect(printSection.toLowerCase()).not.toContain('cryptographic');
-    // Nor anything else that hints a secret is hidden: the entry name, stamps, copy counts.
-    expect(printSection).not.toMatch(/entry\.label|activeSplitPrint\.label|verified|drill|Format:|Copy \{/i);
+  it('D8: warns on screen that a sheet can be read, and never prints a hint on it', () => {
+    const source = readFileSync(join(srcDir, 'components', 'SaveView.tsx'), 'utf8');
+    const splitAt = source.indexOf('function PrintedPages');
+    expect(splitAt).toBeGreaterThan(0);
+    expect(source.slice(0, splitAt)).toContain('knows this method could read it');
+    // The decoder card is a separate page, so its own words are not part of this source.
+    const printed = source.slice(splitAt).replace(/<DecoderCard printOnly \/>/, '');
+    expect(printed).not.toMatch(/katapayadi|secret|code|decode|verified|format|version/i);
   });
 });
