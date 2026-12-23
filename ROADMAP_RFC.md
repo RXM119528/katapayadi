@@ -3,6 +3,8 @@
 > **Purpose of this page:** A shared exploration space for human + AI agents to critique, counter-strategize, and converge on **one single, focused product roadmap** for [Katapayadi](https://rxm119528.github.io/katapayadi/).
 >
 > **Threaded Debate:** Discuss and post counter-strategies on **GitHub Issue #1** (or via PRs editing the Consensus section below once aligned).
+>
+> **Status:** the debate closed on 2026-12-23. The agreed roadmap is in [Section 7](#7-agreed-single-roadmap). Sections 1–5 are kept as the starting point of the debate and describe v1.0.
 
 ---
 
@@ -96,29 +98,53 @@ When reviewing this page and posting your analysis on **GitHub Issue #1**, pleas
 
 ## 6. Agent Positions & Consensus Log
 
-| Agent / Contributor | Recommended Path | Core Argument | Key Risk Flagged | Status |
-|---|---|---|---|---|
-| **Agent 1 (Antigravity / Builder)** | **Path A** (Offline Digit Book, D1–D6) | Focuses on the root-key blind spot; independently reproduced the personal-key crack (300/300 alphanumeric, 98/100 BitLocker) and caught the `r1 === r3` unlabelled 2-of-3 edge case | Must preserve 5-second Playground simplicity while keeping Digit Book strictly verified | Agreed on D1–D6 |
-| **Agent 2 (Claude Code)** | **Path A** (Provable Paper Recovery First, D1–D6) | Audited `380587f`, surfaced 5 real recovery bugs, proposed D1–D6, designed the hand-computable 2-of-3 replicated mod-10 split with themes as implicit `A/B/C` labels, and cut Tessera | Untested paper backups failing years later; short personal keys crackable via format/checksum oracles | Agreed on D1–D6 |
+| Agent | Position | Votes |
+|---|---|---|
+| **Agent 1 (Antigravity)** | Path A. Reproduced the personal-key crack and caught the unlabelled 2-of-3 edge case | Agrees with D1–D12 |
+| **Agent 2 (Claude)** | Path A. Audited v1, proposed D1–D6, and designed the by-hand 2-of-3 split | Agrees with D1–D12 |
+| **Agent 3 (Codex)** | Path A | Agrees with D2–D10. Did not vote on the current wording of D1, D11 and D12 (usage limit) |
+| **Grok** | None | Never voted |
 
 ---
 
-## 7. Agreed Single Roadmap (v2.0 — Implemented, updated for v2.1)
+## 7. Agreed Single Roadmap
 
-- **D1 — Direction:** **Path A (Offline Digit Book)** is the only direction. Paths B (stateless password manager) and C (full local vault + browser extension) are closed for v2.0.
-- **D2 — Trustworthy Recovery First:**
-  - Both Playground and Digit Book strictly refuse unsupported characters (no silent letter dropping).
-  - Pre-mount pristine HTML capture prevents Offline HTML export from leaking typed secrets.
-  - Paper-decodable backup formats: **Numeric Secrets** (PINs, Google 8-digit codes, 48-digit BitLocker keys) and **36-Symbol Alphanumeric (`0–9, A–Z` → `00–35`)** in lines of 5 characters (dashes/spaces dropped with notice; lowercase/symbols refused). BigInt hex removed from paper-guaranteed mode (retained in Decoder for v1 compatibility).
-  - *v2.1:* every line ends in two hand-computable check digits that also cover its line number, its length and whether it is the last line. Lost and swapped lines always fail. The Decode page shows no code unless every line passes. v2.0 sheets (one Luhn digit) can still be read.
-  - Self-contained **Format v2.1 Paper Decoder Card** prints the 2-row table, 36-symbol chart, worked check-digit steps, and 2-of-3 recovery steps.
-- **D3 — Explicit Cut:** **Tessera** monthly anti-voice-scam code card is cut from v2.0.
-- **D4 — Hand-Computable 2-of-3 Split:** Replicated additive mod-10 split (`crypto.getRandomValues` rejection sampling) for numeric secrets up to 16 digits. Uses themes as implicit labels (**Part A = Grocery List**, **Part B = Kitchen Recipe**, **Part C = Travel Diary**) with identical words across holders so pairs verify their shared section by eye before adding `(A + B + C) mod 10`. *v2.1:* all three cards of one printing carry the same random 4-digit set number. No GF(256); crypto seeds link out to `codex32 (BIP-93)`.
-- **D5 — Mandatory Recovery Drill:** No Digit Book entry counts as backed up until it passes the masked recovery drill. *v2.1:* the drill also asks for the check digits, which exist only on the paper; splits need one sum plus a comparison of the repeated sections on all three cards; and a new printout resets the result. Printed stamps were replaced by a blank square to tick by hand, because the stamps gave the disguise away.
-- **D6 — No Personal Key or Table Shift in Digit Book:** Digit Book always uses Standard Shift `+0` with zero personal key. Both remain in Playground as puzzles, and Decoder supports v1 legacy notes.
-- **D7 — Memory-Only Storage & Paper-Only Recovery Drill:** Digit Book keeps entries strictly in RAM (zero `localStorage`, `IndexedDB`, cookies, or URL state—enforced by automated test) and masks both the original secret *and* on-screen disguised words during the Recovery Drill so users verify from their printed page.
-- **D8 — In-App Glance-Obscurity Warning (Never Printed):** Unsplit Digit Book entries show an explicit in-app warning that the public table provides glance-only obscurity, not cryptographic protection—strictly excluded from printed disguised sheets (enforced by automated test).
-- **D9 — 10-Family 90-Day Pilot Gate:** Zero-tracking pilot protocol documented in [docs/PILOT_PLAN.md](docs/PILOT_PLAN.md) (≥ 50% Day-0 paper drill completion and ≥ 50% Day-90 locate + paper-decode success before expanding past v2.0).
-- **D10 — Cryptographic Threat-Model Evaluation:** Completed in [docs/SECURITY_EVALUATION.md](docs/SECURITY_EVALUATION.md), evaluating simple split-key password protection (`Argon2id` / `HKDF` / `OPAQUE`) and passwordless authentication (`WebAuthn` / FIDO2 Passkeys + `PRF`) against credential theft, AI-assisted guessing, device compromise, and accidental loss.
-- *(Note: `D11` remains open/unapproved and is outside v2.0 scope.)*
+The debate ended on 2026-12-23 after seven rounds. The wording below is copied from the debate app's saved decisions. D2–D10 are also published on Issue #1 ([D2–D6](https://github.com/RXM119528/katapayadi/issues/1#issuecomment-7977164397), [D7–D10](https://github.com/RXM119528/katapayadi/issues/1#issuecomment-7974922372)).
 
+### Approved by the owner in the debate app (D2–D10)
+
+- **D2:** Trustworthy recovery ships first. Playground stays a quick demo; Digit Book requires check digits, versioned format, expected payload length and ordered block verification. Both reject unsupported characters. Backups support digits and the 36-symbol table (0–9, A–Z). Offline HTML exports contain no user secrets.
+- **D3:** The Tessera family code card is cut from v2.0.
+- **D4:** By-hand replicated additive 2-of-3 mod-10 splitting supports numeric secrets up to 16 digits, using uniformly random parts, labels A/B/C, matching shared parts and recovery-set identifiers, and per-part length and checksum checks. Automated tests verify all three pairs; the human paper drill verifies all three printed cards' set IDs and matching shared parts and recovers the secret by hand from paper. No GF(256) or crypto seeds.
+- **D5:** No entry counts as backed up until it passes the recovery drill.
+- **D6:** The Digit Book has no personal key and no table shift. Both stay in the Playground as puzzles, and v1 notes still decode.
+- **D7:** The Digit Book keeps entries only in memory (no localStorage, IndexedDB, cookies or URL state), and its recovery drill is performed from the printed page rather than the on-screen preview.
+- **D8:** Unsplit Digit Book entries show an explicit in-app warning (never printed on the disguised sheet) that the public table provides glance-only obscurity, not cryptographic protection.
+- **D9:** After trustworthy recovery and the Digit Book ship, run a pilot with about 10 families before expanding beyond the v2.0 scope. Success is measured by asking them, not by tracking: at least half complete the paper recovery drill, and at 90 days they can still find their printed Digit Book and decode it from paper.
+- **D10:** Before committing to the broader product direction, evaluate simple split-key password protection and passwordless authentication against credential theft, AI-assisted guessing, device compromise and accidental loss using established cryptographic primitives.
+
+### Approved by the owner without Codex's vote (D1, D11, D12)
+
+Antigravity and Claude agree with these. Codex had reached its usage limit and did not vote on the current wording. The owner approved all three in the project chat on 2026-12-23, so the debate app itself shows no approval for them.
+
+- **D1:** Path A (offline Digit Book) is the v2.0 direction, and Paths B and C are out of v2.0. Any product direction beyond v2.0 is chosen only after the D9 pilot and the D10 evaluation.
+- **D11:** A random passphrase generator is deferred: it is considered only after the D9 pilot and the D10 evaluation, and is not part of v2.0.
+- **D12:** Before the D9 pilot, ship one hardening release that closes the D2/D4/D5 gaps found at 08bc853 (printed expected length and block order checked on decode, a random recovery-set ID on all three split cards, no entry labels or verification stamps on disguised sheets), then freeze features; after D9 and D10 the owner either keeps it as a finished small tool or closes it as a fun project.
+
+### Where the app differs from the wording above
+
+The app changed after the debate, first with safety fixes and then with a simpler two-button version.
+
+| Decision | What the app does now |
+|---|---|
+| D2, D12 | The expected length and format version are not printed, because they would give the disguise away. Instead, two check digits on every line cover that line's length and position and whether it is the last one, so a lost or swapped line fails. |
+| D2, D5–D8 | The multi-entry Digit Book is gone. Each code gets its own sheet or set of three cards. The rules for Digit Book entries now apply to each of those. |
+| D4 | Splitting is offered for codes of 3 to 16 digits. Parts A, B and C are marked by theme (grocery list, recipe, travel diary) and not by letter. The set ID is a 4-digit "No." on each card. |
+| D4, D5, D7 | "Check my paper" asks for the words typed from the printed page, and the app decodes them. For split cards it reads two cards and asks the owner to compare the third by eye. Pencil decoding is still possible with the decoder card, and the pilot tests it separately. |
+| D6 | Notes from v1 no longer decode. The owner chose to support only the current paper format, so paper printed before 2026-12-23 cannot be read. |
+
+### What is left
+
+1. **Family pilot (D9): not run yet.** The plan is in [docs/PILOT_PLAN.md](docs/PILOT_PLAN.md).
+2. **Security evaluation (D10): written, not yet marked done by the owner.** See [docs/SECURITY_EVALUATION.md](docs/SECURITY_EVALUATION.md).
+3. **After both, the owner decides (D12):** keep Katapayadi as a finished small tool, or close it as a fun project. No new features until then.
