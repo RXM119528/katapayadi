@@ -266,7 +266,10 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
             <ul className="list-disc space-y-3 pl-6 text-lg leading-relaxed text-stone-200">
               {paper.kind === 'cards' ? (
                 <>
-                  <li>Look at the third card too. Every word on it should be easy to read.</li>
+                  <li>
+                    Look at the third card too. It should have the same number at the top, and each
+                    of its two lists should match a list on the cards you typed, word for word.
+                  </li>
                   <li>Put the three cards in three different places, or give them to three people.</li>
                   <li>Keep the decoder card somewhere you will find it.</li>
                 </>
