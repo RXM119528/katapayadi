@@ -87,6 +87,7 @@ export function DigitBookView({
   const [drillSharedChecked, setDrillSharedChecked] = useState(false);
   const [drillPaperConfirmed, setDrillPaperConfirmed] = useState(false);
   const [drillFeedback, setDrillFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [drillRetesting, setDrillRetesting] = useState(false);
   // D7: On-screen reference tables stay collapsed by default so user decodes from printed paper!
   const [showPracticeTables, setShowPracticeTables] = useState(false);
 
@@ -234,6 +235,7 @@ export function DigitBookView({
     setDrillSharedChecked(false);
     setDrillPaperConfirmed(entry.printed);
     setDrillFeedback(null);
+    setDrillRetesting(entry.verified);
     setShowPracticeTables(false);
   };
 
@@ -247,6 +249,17 @@ export function DigitBookView({
     }
 
     const cleaned = drillInput.trim().replace(/[\s-]/g, '');
+    if (!cleaned) {
+      setDrillFeedback({
+        ok: false,
+        text:
+          entry.kind === 'alpha36'
+            ? 'Type the letters/numbers you decoded from your printed sheet into the box first.'
+            : 'Type the digits you decoded from your printed sheet into the box first.',
+      });
+      return;
+    }
+
     if (entry.kind === 'split2of3') {
       if (!drillSharedChecked) {
         setDrillFeedback({
@@ -268,6 +281,7 @@ export function DigitBookView({
         setDrillInput('');
         setDrillSharedChecked(false);
         if (allPassed) {
+          setDrillRetesting(false);
           setDrillFeedback({
             ok: true,
             text: 'All 3 printed holder pairs (1+2, 2+3, 3+1) verified from paper! Entry is marked VERIFIED ✓.',
@@ -289,24 +303,39 @@ export function DigitBookView({
       return;
     }
 
-    if (cleaned === entry.normalizedSecret) {
+    const isMatch =
+      entry.kind === 'alpha36'
+        ? cleaned.toUpperCase() === entry.normalizedSecret
+        : cleaned === entry.normalizedSecret;
+
+    if (isMatch) {
       onEntriesChange(
         entries.map((e) =>
           e.id === entry.id ? { ...e, printed: true, verified: true } : e,
         ),
       );
+      setDrillRetesting(false);
       setDrillFeedback({
         ok: true,
-        text: 'Exact match from paper! Entry is now marked VERIFIED ✓.',
+        text: `Exact match from paper! "${entry.label}" is now marked VERIFIED ✓.`,
       });
       setDrillInput('');
+    } else if (
+      entry.kind === 'digits' &&
+      entry.groups &&
+      cleaned === entry.groups.join('')
+    ) {
+      setDrillFeedback({
+        ok: false,
+        text: 'Almost! You included the extra check digit at the end — drop the last check digit on each line and enter only your original secret.',
+      });
     } else {
       setDrillFeedback({
         ok: false,
         text:
           entry.kind === 'alpha36'
-            ? 'Does not match. On your printed page: decode uppercase A–Z & 0–9, drop the final Luhn check digit on each line, then look up 2-digit pairs (00–35).'
-            : 'Does not match. On your printed page: verify & drop the final Luhn check digit at the end of each line.',
+            ? `Does not match "${entry.label}". On your printed page: decode each line, drop the final check digit, then look up 2-digit pairs (00–35).`
+            : `Does not match "${entry.label}". On your printed page: verify & drop the final Luhn check digit at the end of each line.`,
       });
     }
   };
@@ -329,6 +358,10 @@ export function DigitBookView({
   };
 
   const activeDrillEntry = entries.find((e) => e.id === drillingId) ?? null;
+  const nextUnverifiedEntry = activeDrillEntry
+    ? entries.find((e) => e.id !== activeDrillEntry.id && !e.verified) ?? null
+    : null;
+  const isDrillCompleteView = Boolean(activeDrillEntry && activeDrillEntry.verified && !drillRetesting);
   const standardEntries = entries.filter((e) => e.kind !== 'split2of3');
   const splitEntries = entries.filter((e) => e.kind === 'split2of3');
   const verifiedCount = entries.filter((e) => e.verified).length;
@@ -747,47 +780,105 @@ export function DigitBookView({
             </div>
           )}
 
-          {/* Type Recovered Secret */}
-          <div className="flex flex-wrap gap-2">
-            <input
-              type="text"
-              autoComplete="off"
-              spellCheck={false}
-              value={drillInput}
-              onChange={(e) => setDrillInput(e.target.value)}
-              placeholder={
-                activeDrillEntry.kind === 'alpha36'
-                  ? 'Type UPPERCASE key decoded from paper...'
-                  : 'Type digits decoded from paper...'
-              }
-              className="h-11 flex-1 rounded-xl border border-stone-700 bg-stone-950 px-3.5 font-mono text-base text-amber-200 placeholder:font-sans placeholder:text-sm placeholder:text-stone-600 outline-none focus:border-amber-500"
-            />
-            <button
-              type="button"
-              onClick={() => handleVerifyDrill(activeDrillEntry)}
-              className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-500 px-5 text-xs font-bold text-stone-950 transition hover:bg-emerald-400"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              Verify Paper Decode
-            </button>
-          </div>
-
-          {drillFeedback && (
-            <div
-              role="status"
-              className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${
-                drillFeedback.ok
-                  ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
-                  : 'border-rose-500/45 bg-rose-950/35 text-rose-200'
-              }`}
-            >
-              {drillFeedback.ok ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-              ) : (
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              )}
-              <p>{drillFeedback.text}</p>
+          {/* Once verified, show clear completion + 1-click Next Entry button so you never type the next secret into the wrong box */}
+          {isDrillCompleteView ? (
+            <div className="space-y-3 rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-4">
+              <div className="flex items-start gap-2.5 text-sm text-emerald-200">
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+                <div>
+                  <p className="font-bold">
+                    “{activeDrillEntry.label}” is verified from paper!
+                  </p>
+                  <p className="mt-0.5 text-xs text-emerald-200/80">
+                    {nextUnverifiedEntry
+                      ? `Next up: verify “${nextUnverifiedEntry.label}” from your printed page.`
+                      : 'Every entry in your Digit Book is now verified and ready to store safely.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {nextUnverifiedEntry ? (
+                  <button
+                    type="button"
+                    onClick={() => startPaperDrill(nextUnverifiedEntry)}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-bold text-stone-950 transition hover:bg-amber-400"
+                  >
+                    <ShieldCheck className="h-4 w-4" />
+                    Next: Verify “{nextUnverifiedEntry.label}” →
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setDrillingId(null)}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-bold text-stone-950 transition hover:bg-emerald-400"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    All Verified — Close Drill
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrillRetesting(true);
+                    setDrillFeedback(null);
+                  }}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-stone-700 bg-stone-900 px-3.5 text-xs font-semibold text-stone-300 hover:text-white"
+                >
+                  Test “{activeDrillEntry.label}” Again
+                </button>
+              </div>
             </div>
+          ) : (
+            <>
+              {/* Type Recovered Secret */}
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={drillInput}
+                  onChange={(e) => setDrillInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleVerifyDrill(activeDrillEntry);
+                    }
+                  }}
+                  placeholder={
+                    activeDrillEntry.kind === 'alpha36'
+                      ? `Type decoded key for "${activeDrillEntry.label}"...`
+                      : `Type decoded digits for "${activeDrillEntry.label}"...`
+                  }
+                  className="h-11 flex-1 rounded-xl border border-stone-700 bg-stone-950 px-3.5 font-mono text-base text-amber-200 placeholder:font-sans placeholder:text-sm placeholder:text-stone-600 outline-none focus:border-amber-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleVerifyDrill(activeDrillEntry)}
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-500 px-5 text-xs font-bold text-stone-950 transition hover:bg-emerald-400"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  Verify Paper Decode
+                </button>
+              </div>
+
+              {drillFeedback && (
+                <div
+                  role="status"
+                  className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${
+                    drillFeedback.ok
+                      ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
+                      : 'border-rose-500/45 bg-rose-950/35 text-rose-200'
+                  }`}
+                >
+                  {drillFeedback.ok ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                  ) : (
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                  )}
+                  <p>{drillFeedback.text}</p>
+                </div>
+              )}
+            </>
           )}
 
           {/* Collapsed by default — encourage using the printed Paper Decoder Card */}
