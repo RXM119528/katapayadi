@@ -1,5 +1,5 @@
 import { solveDisguise, type DisguiseSolution, type DisguiseTheme } from './dictionary.ts';
-import { decodeDisguisedText, verifyLuhn } from './katapayadi.ts';
+import { decodeDisguisedText } from './katapayadi.ts';
 import { CHECK_LENGTH, computeLineCheck, SINGLE_LINE, verifyLineCheck } from './paperFormat.ts';
 
 export const MAX_SPLIT_DIGITS = 16;
@@ -7,7 +7,7 @@ export const MAX_SPLIT_DIGITS = 16;
 export type ShareLabel = 'A' | 'B' | 'C';
 
 /**
- * D4 consensus: theme acts as the implicit label so no suspicious "Part A" heading
+ * The theme acts as the implicit label so no suspicious "Part A" heading
  * needs to be printed on the disguised note. Both holders carrying the same part
  * receive identical words so they can visually compare their shared section first.
  */
@@ -143,103 +143,108 @@ export function createSplit2of3(rawSecret: string): Split2of3Result {
   };
 }
 
-export interface PairRecoveryResult {
-  ok: boolean;
-  secret: string;
-  sharedLabel?: ShareLabel;
-  sharedWordsMatch?: boolean;
-  error?: string;
+export interface TypedCard {
+  setNumber: string;
+  /** The words of the two sections, in any order and without their headings. */
+  sections: [string, string];
 }
 
-export interface HolderCardInput {
-  setNumber?: string;
-  parts: { label: ShareLabel; disguisedText: string }[];
+export type CardsResult = { ok: true; secret: string } | { ok: false; error: string };
+
+/** The digits of one section, or null when its check digits do not fit. */
+export function readSection(text: string): string | null {
+  const { rawDigits } = decodeDisguisedText(text.replace(/\s+/g, ' '), {
+    mode: 'dense',
+    useCheckDigits: false,
+  });
+  return verifyLineCheck(rawDigits, SINGLE_LINE) ? rawDigits.slice(0, -CHECK_LENGTH) : null;
 }
+
+export function cleanSetNumber(value: string): string {
+  return value.replace(/\D/g, '');
+}
+
+/** Words without their vowels, so a harmless slip such as "bay" for "boy" still counts as equal. */
+const skeletons = (text: string) =>
+  text
+    .toLowerCase()
+    .split(/[^a-z']+/)
+    .map((w) => w.replace(/[aeiouy']/g, ''))
+    .filter(Boolean);
+const sameWords = (a: string, b: string) => skeletons(a).join(' ') === skeletons(b).join(' ');
+const anyWordInCommon = (a: string, b: string) => {
+  const words = new Set(skeletons(a));
+  return skeletons(b).some((w) => words.has(w));
+};
 
 /**
- * Recovers a 2-of-3 secret from any two holder cards. Checks, in order:
- * 1. Both cards carry the same set number (same printing).
- * 2. Every part passes its check digits.
- * 3. The part both cards carry decodes to the same digits.
- * 4. All parts have the same length; then adds A + B + C digit by digit (mod 10).
- *
- * `olderCards` reads v2.0 cards, which had one Luhn digit and no set number.
+ * Gets a split number back from any two of the three cards. The person never has to say which
+ * section is which: the section on both cards is found by its content, and adding is the same
+ * in any order.
  */
-export function recoverFromTwoHolders(
-  holderX: HolderCardInput,
-  holderY: HolderCardInput,
-  options: { olderCards?: boolean } = {},
-): PairRecoveryResult {
-  const { olderCards = false } = options;
-  const fail = (error: string, extra: Partial<PairRecoveryResult> = {}): PairRecoveryResult => ({
-    ok: false,
-    secret: '',
-    error,
-    ...extra,
-  });
+export function recoverFromTwoCards(first: TypedCard, second: TypedCard): CardsResult {
+  const fail = (error: string): CardsResult => ({ ok: false, error });
 
-  if (!olderCards) {
-    const x = (holderX.setNumber ?? '').replace(/\D/g, '');
-    const y = (holderY.setNumber ?? '').replace(/\D/g, '');
-    if (x.length !== 4 || y.length !== 4) {
-      return fail('Type the 4-digit number printed at the top of each card.');
-    }
-    if (x !== y) {
+  const x = cleanSetNumber(first.setNumber);
+  const y = cleanSetNumber(second.setNumber);
+  if (x.length !== 4 || y.length !== 4) {
+    return fail('Type the 4-digit number printed at the top of each card.');
+  }
+  if (x !== y) {
+    return fail(
+      'These two cards do not belong together: the numbers at the top are different. Find two cards with the same number.',
+    );
+  }
+
+  const decoded: string[][] = [];
+  for (const [card, name] of [
+    [first, 'first'],
+    [second, 'second'],
+  ] as const) {
+    const parts = card.sections.map(readSection);
+    const bad = parts.indexOf(null);
+    if (bad !== -1) {
       return fail(
-        'These two cards do not belong together: the numbers at the top are different. Find two cards with the same number.',
+        `The ${bad === 0 ? 'first' : 'second'} list on the ${name} card has a mistake. Compare it with the paper, word by word.`,
       );
     }
+    decoded.push(parts as string[]);
+  }
+  const [a, b] = decoded as [string[], string[]];
+
+  // Pairs of sections, one from each card, that hold the same digits.
+  let shared = ([[0, 0], [0, 1], [1, 0], [1, 1]] as const).filter(([i, j]) => a[i] === b[j]);
+  if (shared.length === 0) {
+    return fail(
+      'One list should be the same on both cards, but these are all different. The cards may come from different printings, or a list was copied wrongly.',
+    );
+  }
+  // Two different lists can happen to hold the same digits. Then the words tell them apart.
+  const matchingWords = shared.filter(([i, j]) => sameWords(first.sections[i], second.sections[j]));
+  if (matchingWords.length > 0) shared = matchingWords;
+  const isSameCard = shared.some(([i, j]) => {
+    const [p, q] = [1 - i, 1 - j] as [0 | 1, 0 | 1];
+    return a[p] === b[q] && anyWordInCommon(first.sections[p], second.sections[q]);
+  });
+  if (isSameCard) {
+    return fail('This looks like the same card typed twice. Type two different cards. If they are different, try the third one.');
   }
 
-  const labels: ShareLabel[] = ['A', 'B', 'C'];
-  const mapX = new Map(holderX.parts.map((p) => [p.label, p.disguisedText.trim()]));
-  const mapY = new Map(holderY.parts.map((p) => [p.label, p.disguisedText.trim()]));
-  const sharedLabels = labels.filter((l) => mapX.has(l) && mapY.has(l));
-  if (mapX.size !== 2 || mapY.size !== 2 || sharedLabels.length !== 1) {
-    return fail('Pick two different cards. Exactly one section should appear on both of them.');
-  }
-  const sharedLabel = sharedLabels[0]!;
-
-  const decodePart = (text: string): string | null => {
-    const { rawDigits } = decodeDisguisedText(text, { mode: 'dense', useCheckDigits: false });
-    if (olderCards) return verifyLuhn(rawDigits) ? rawDigits.slice(0, -1) : null;
-    return verifyLineCheck(rawDigits, SINGLE_LINE) ? rawDigits.slice(0, -CHECK_LENGTH) : null;
-  };
-
-  const decoded = {} as Record<ShareLabel, string>;
-  for (const map of [mapX, mapY]) {
-    for (const [label, text] of map) {
-      const digits = decodePart(text);
-      if (digits === null) {
-        return fail(
-          `The words under "${SHARE_THEME_MAP[label].title}" have a mistake. Check them against the card.`,
-          { sharedLabel },
-        );
-      }
-      if (decoded[label] !== undefined && decoded[label] !== digits) {
-        return fail(
-          `"${SHARE_THEME_MAP[label].title}" is different on the two cards, so they come from different printings or one was copied wrongly.`,
-          { sharedLabel, sharedWordsMatch: false },
-        );
-      }
-      decoded[label] = digits;
+  const totals = new Set<string>();
+  for (const [i, j] of shared) {
+    const three = [a[i]!, a[1 - i]!, b[1 - j]!];
+    if (three.some((d) => d.length !== three[0]!.length)) {
+      return fail('The lists have different lengths. Check for a missing word.');
     }
+    totals.add(
+      [...three[0]!]
+        .map((_, k) => three.reduce((sum, d) => sum + Number(d[k]), 0) % 10)
+        .join(''),
+    );
   }
-
-  const { A: a, B: b, C: c } = decoded;
-  if (a.length !== b.length || b.length !== c.length) {
-    return fail('The three sections have different lengths. Check for missing words.', { sharedLabel });
+  // Never guess between two possible answers.
+  if (totals.size !== 1) {
+    return fail('Check that the list found on both cards has exactly the same words on each.');
   }
-
-  let secret = '';
-  for (let i = 0; i < a.length; i += 1) {
-    secret += String((Number(a[i]) + Number(b[i]) + Number(c[i])) % 10);
-  }
-  const normal = (t: string) => t.toLowerCase().replace(/[^a-z]+/g, ' ').trim();
-  return {
-    ok: true,
-    secret,
-    sharedLabel,
-    sharedWordsMatch: normal(mapX.get(sharedLabel)!) === normal(mapY.get(sharedLabel)!),
-  };
+  return { ok: true, secret: [...totals][0]! };
 }

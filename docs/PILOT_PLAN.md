@@ -25,17 +25,18 @@ Aim for a realistic mix—not only software engineers:
 
 1. Hand them the live URL (`https://rxm119528.github.io/katapayadi/`) or the offline single-file HTML (`katapayadi-offline.html`).
 2. **Observe silently first** (no coaching for the first 3 minutes):
-   - Can they add 1–2 entries to the **Digit Book** without confusion?
+   - Can they get through **Save a code on paper** without confusion?
    - Do they understand the **in-app glance-obscurity warning** (D8) for unsplit notes?
 3. **Print & Separate:**
-   - Have them print their **Digit Book** (or **3 Holder Cards** for a 2-of-3 split) AND separately print the **1-Page Paper Decoder Card**.
-   - Ask them to store the Digit Book and Paper Decoder Card in **two separate physical places** (or hand Holder Cards to two family members).
+   - Have them print. The **sheet** (or **three split cards**) and the **decoder card** come out together, on separate pages.
+   - Ask them to store the sheet and the decoder card in **two separate physical places** (or hand split cards to two family members).
 4. **Paper-Only Recovery Drill (D7):**
-   - Have them press **Check my paper** using *only* their printed pages (on-screen words hidden) and record whether they passed without help.
+   - **Check my paper** opens after printing. Have them type the words back using *only* their printed pages and record whether they passed without help.
+   - The app no longer asks for pencil decoding here, so also ask them to work out one code by hand with the decoder card.
 5. **Log Day-0 Outcomes (No Secrets Recorded):**
    - Completed setup? (`Y/N`)
    - Completed Paper Recovery Drill unassisted? (`Y/N`)
-   - Tested Numeric, 36-Symbol Alphanumeric, or 2-of-3 Split?
+   - Tested only numbers, letters and numbers, or split cards?
    - Top friction point or confusing word/instruction on the Paper Card.
 
 ---
@@ -43,8 +44,8 @@ Aim for a realistic mix—not only software engineers:
 ## 4. Day-90 Check-In Protocol (~10 Minutes)
 
 At **Day 90**, reach out and ask each family **four questions**:
-1. **Retrieval:** Can you physically locate both your printed Digit Book (or 2 of 3 Holder Cards) and your Paper Decoder Card within 5 minutes? (`Y/N`)
-2. **Zero-App Paper Decode:** Without opening the website, pick one entry and decode it with a pencil using only the printed Paper Decoder Card (including the check digits). Did you recover the exact original code? (`Y/N`)
+1. **Retrieval:** Can you physically locate both your printed sheet (or two of the three cards) and your decoder card within 5 minutes? (`Y/N`)
+2. **Zero-App Paper Decode:** Without opening the website, pick one entry and decode it with a pencil using only the printed decoder card (including the check digits). Did you recover the exact original code? (`Y/N`)
 3. **Mental Model:** Do you still understand what this protects against (and what it does *not* protect against)? (`Y/N`)
 4. **Keep or Drop:** Would you actually keep this updated for real family recovery keys? (`Y/N` + why)
 

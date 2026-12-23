@@ -1,6 +1,5 @@
 import {
   AlertTriangle,
-  ArrowRight,
   Check,
   ChevronDown,
   ChevronUp,
@@ -32,13 +31,13 @@ import {
   secretToDigits,
   wordToDigits,
   type EncodingMode,
-  type InputFormat,
+  type BackupFormat,
 } from '../core/katapayadi.ts';
 import { ConsonantTable } from './ConsonantTable.tsx';
 
 export interface SharedCipherConfig {
   mode: EncodingMode;
-  format: InputFormat;
+  format: BackupFormat;
   tableShift: number;
   keyDigits: string;
   useCheckDigits: boolean;
@@ -51,14 +50,13 @@ interface DisguiseStudioProps {
   onThemeChange: (theme: DisguiseTheme) => void;
   config: SharedCipherConfig;
   onConfigChange: (patch: Partial<SharedCipherConfig>) => void;
-  onSendToDecoder: (disguisedText: string) => void;
   onOpenPaperCard: () => void;
 }
 
 const PRESETS: {
   label: string;
   value: string;
-  format: InputFormat;
+  format: BackupFormat;
   mode: EncodingMode;
   theme: DisguiseTheme;
   useCheckDigits: boolean;
@@ -105,7 +103,6 @@ export function DisguiseStudio({
   onThemeChange,
   config,
   onConfigChange,
-  onSendToDecoder,
   onOpenPaperCard,
 }: DisguiseStudioProps) {
   const [seed, setSeed] = useState(42);
@@ -285,7 +282,7 @@ export function DisguiseStudio({
             <div>
               <h2 className="text-base font-bold text-stone-100">1. Quick Playground</h2>
               <p className="text-xs text-stone-400">
-                5-second visual demo — use <strong>Digit Book</strong> for verified real backups.
+                Just for fun. For a real code, use <strong>Save a code on paper</strong>.
               </p>
             </div>
             <span className="shrink-0 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
@@ -336,7 +333,7 @@ export function DisguiseStudio({
             ) : (
               <textarea
                 aria-label="Secret to disguise"
-                rows={config.format === 'hex' ? 3 : 2}
+                rows={2}
                 value={secretInput}
                 onChange={(e) => onSecretInputChange(e.target.value)}
                 spellCheck={false}
@@ -553,8 +550,8 @@ export function DisguiseStudio({
                     Puzzle Shift (Playground Only — Not Cryptographic)
                   </p>
                   <p className="text-[11px] text-stone-400">
-                    Short keys &amp; shifts can be brute-forced on long notes. For real backups, use{' '}
-                    <strong>Digit Book</strong> + physical separation or <strong>2-of-3 Split</strong>.
+                    Short keys &amp; shifts can be brute-forced on long notes. For a real code, use
+                    <strong> Save a code on paper</strong>.
                   </p>
 
                   <div className="space-y-1">
@@ -863,20 +860,11 @@ export function DisguiseStudio({
             </button>
             <button
               type="button"
-              disabled={!resolvedPlainText}
-              onClick={() => onSendToDecoder(resolvedPlainText)}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-stone-700 bg-stone-900 px-3.5 text-xs font-semibold text-stone-200 transition hover:border-amber-500/50 hover:text-amber-200 disabled:opacity-50"
-            >
-              Test in Decoder
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
               onClick={onOpenPaperCard}
               className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-stone-700 bg-stone-900 px-3.5 text-xs font-semibold text-stone-200 transition hover:border-amber-500/50 hover:text-amber-200"
             >
               <Printer className="h-3.5 w-3.5" />
-              Paper Card
+              Decoder Card
             </button>
           </div>
         </section>
@@ -947,7 +935,7 @@ export function DisguiseStudio({
           <strong className="text-stone-300">Note on security:</strong> Katapayadi is{' '}
           <em>steganography</em> (hiding that a secret exists in plain sight), not strong
           encryption. Shifting the letter table is a puzzle and adds no real protection. For a code
-          you need to keep, use the <strong className="text-stone-300">Digit Book</strong>.
+          you need to keep, use <strong className="text-stone-300">Save a code on paper</strong>.
         </span>
       </p>
     </div>
