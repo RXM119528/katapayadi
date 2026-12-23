@@ -139,21 +139,18 @@ The app changed after the debate, first with safety fixes and then with a simple
 |---|---|
 | D2, D12 | The expected length and format version are not printed, because they would give the disguise away. Instead, two check digits on every line cover that line's length and position and whether it is the last one, so a lost or swapped line fails. |
 | D2, D5–D8 | The multi-entry Digit Book is gone. Each code gets its own sheet or set of three cards. The rules for Digit Book entries now apply to each of those. |
-| D4 | Splitting is offered for codes of 3 to 16 digits. Parts A, B and C are marked by theme (grocery list, recipe, travel diary) and not by letter. The set ID is a 4-digit "No." on each card. |
+| D4 | Splitting is offered for codes of 3 to 16 digits. Parts A, B and C are marked by their list titles (Weekend Market List, Kitchen and Home, Coastline Field Notes) and not by letter. The set ID is a 4-digit "No." on each card. |
 | D4, D5, D7 | "Check my paper" asks for the words typed from the printed page, and the app decodes them. For split cards it reads two cards and asks the owner to compare the third by eye. Pencil decoding is still possible with the decoder card, and the pilot tests it separately. |
 | D6 | Notes from v1 no longer decode. The owner chose to support only the current paper format, so paper printed before 2026-12-23 cannot be read. |
 
-### Later decision by the owner: choosing a letter table (2026-12-23)
+### Tried and withdrawn: choosing a letter table (2026-12-23)
 
-After the debate closed, the owner decided that people can choose one of ten letter tables when they save a code. The agents did not vote on this. It replaces the "no table shift" part of D6 and is an exception to the feature freeze in D12.
+After the debate closed, the owner added a choice of ten letter tables when saving a code, and withdrew it later the same day. It gave no extra protection and made saving more confusing. The "no table shift" part of D6 therefore holds again for all new paper, which uses only the standard table.
 
-- **Choosing:** the step comes right after typing the code. Table 1, the standard table, is already selected. Tables 2 to 10 are the same table with its letters moved along.
-- **On the paper:** the chosen table is printed at the top as "Page 2" to "Page 10". No page number means Table 1, so sheets already printed in the current format still read the same. The decoder card shows the chosen table.
-- **Reading with the wrong table:** the check digits also depend on the table, so correctly typed words fail with any other table. If the words fit a different table, the app asks the reader to check the page number before it shows a code.
-- **Not a security feature:** the page number is on the paper and there are only ten tables, so this does not make the paper safer. Real protection still comes from splitting the code over three cards, or from keeping a sheet and its decoder card apart.
+Paper printed while the choice was online can say "Page 2" to "Page 10" at the top. That names its table, and the app can still read it. No page number means the standard table.
 
 ### What is left
 
-1. **Family pilot (D9): not run yet.** The plan is in [docs/PILOT_PLAN.md](docs/PILOT_PLAN.md).
+1. **Family pilot (D9): not run yet.** It starts with one family. The plan is in [docs/PILOT_PLAN.md](docs/PILOT_PLAN.md).
 2. **Security evaluation (D10): written, not yet marked done by the owner.** See [docs/SECURITY_EVALUATION.md](docs/SECURITY_EVALUATION.md).
 3. **After both, the owner decides (D12):** keep Katapayadi as a finished small tool, or close it as a fun project. No new features until then.
