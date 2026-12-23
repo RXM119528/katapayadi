@@ -1,8 +1,10 @@
 import { Printer } from 'lucide-react';
 import { ALPHA36_CHARS, getTableColumns } from '../core/katapayadi.ts';
+import { CHECK_MULTIPLIERS, computeLineCheck, SINGLE_LINE } from '../core/paperFormat.ts';
+import { SHARE_THEME_MAP } from '../core/split2of3.ts';
 
 export function PaperCardView() {
-  // D6 consensus: Digit Book Paper Decoder Card ALWAYS uses Standard Shift +0, Format v2.0.
+  // The Digit Book always uses the standard table, so this card never needs a shift or key.
   const columns = getTableColumns(0);
 
   return (
@@ -11,12 +13,11 @@ export function PaperCardView() {
       <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-800 bg-[#1a1511] p-4">
         <div>
           <h2 className="text-base font-bold text-stone-100">
-            1-Page Self-Contained Paper Decoder Card (Format v2.0)
+            Decoder Card
           </h2>
           <p className="text-xs text-stone-400">
-            Contains EVERYTHING a person who has never seen this app needs to decode Digits,
-            36-Symbol Alphanumeric keys, Luhn check digits, and 2-of-3 splits with pencil &amp;
-            paper. Print separately from your Digit Book.
+            Everything a person needs to read your sheet with a pencil, even without this app. Print it
+            and keep it apart from the sheet.
           </p>
         </div>
         <button
@@ -25,7 +26,7 @@ export function PaperCardView() {
           className="inline-flex h-10 items-center gap-2 rounded-xl bg-amber-500 px-5 text-xs font-bold text-stone-950 transition hover:bg-amber-400"
         >
           <Printer className="h-4 w-4" />
-          Print 1-Page Card
+          Print Decoder Card
         </button>
       </div>
 
@@ -42,7 +43,7 @@ export function PaperCardView() {
             </h1>
           </div>
           <div className="shrink-0 rounded-lg border-2 border-stone-900 px-2.5 py-1 text-right font-mono text-[11px] font-bold">
-            <div>FORMAT v2.0</div>
+            <div>FORMAT v2.1</div>
             <div className="text-[10px] font-normal text-stone-600">STANDARD SHIFT +0</div>
           </div>
         </header>
@@ -96,43 +97,64 @@ export function PaperCardView() {
           </p>
         </section>
 
-        {/* 2. Hand Luhn Check-Digit Verification + 3. 2-of-3 Split Recovery */}
+        {/* 2. Checking a line + 3. Combining split cards */}
         <section className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-stone-400 bg-white p-3 text-[11px] leading-snug">
             <h3 className="font-bold uppercase tracking-wider text-stone-900">
-              2. How to Verify Each Line’s Luhn Check Digit
+              2. Check Each Line for Mistakes
             </h3>
             <p className="mt-1 text-stone-700">
-              In a v2.0 Digit Book, the <strong>final digit</strong> of every line is a check digit:
+              The <strong>last two digits</strong> of every numbered line are check digits. Set them
+              aside. The rest of the line is part of your code. To check it:
             </p>
             <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-stone-800">
-              <li>Starting from the <strong>rightmost digit</strong> (the check digit), move left.</li>
-              <li>Keep the 1st, 3rd, 5th… digits as-is. <strong>Double</strong> every 2nd, 4th, 6th… digit (if ≥ 10, subtract 9).</li>
-              <li>Add all results. Total MUST end in <strong>0</strong> (divisible by 10). If not, re-check that line!</li>
-              <li>Drop the final check digit to keep your payload digits.</li>
+              <li>
+                Write these under the rest, starting from the <strong>right</strong>:{' '}
+                <span className="font-mono">{CHECK_MULTIPLIERS.join(' ')}</span>
+              </li>
+              <li>Multiply each pair and add the results.</li>
+              <li>
+                Add how many digits there are, then the line number (1 if there is only one line).
+              </li>
+              <li>
+                Add <strong>50</strong> on the last or only line. Add <strong>30</strong> on every
+                line if the code has letters. Not sure? Try without 30 first.
+              </li>
+              <li>
+                The last two digits of the total must equal the two you set aside. If not, a word or
+                line is wrong, missing or out of order.
+              </li>
             </ol>
             <p className="mt-1.5 rounded bg-stone-100 p-1.5 font-mono text-[10px] text-stone-800">
-              Worked check: <strong>2 8 9 1 0</strong> → from right: 0, (1×2=2), 9, (8×2−9=7), 2 →
-              sum = 20 (ends in 0 ✓) → payload <strong>2891</strong>.
+              Example: 2 8 9 1 {computeLineCheck('2891', SINGLE_LINE).split('').join(' ')} → 1×1 + 9×3
+              + 8×7 + 2×9 = 102. Then 102 + 4 digits + line 1 + 50 = 157 → 57 ✓ → code{' '}
+              <strong>2891</strong>.
             </p>
           </div>
 
           <div className="rounded-xl border border-stone-400 bg-white p-3 text-[11px] leading-snug">
             <h3 className="font-bold uppercase tracking-wider text-stone-900">
-              3. Recovering a 2-of-3 Split Secret by Hand
+              3. Combine Two Split Cards
             </h3>
             <p className="mt-1 text-stone-700">
-              The 3 parts use their theme as their label:
+              A split number is spread over three cards. Any two bring it back.
             </p>
-            <ul className="mt-1 space-y-0.5 font-mono text-[10px] text-stone-800">
-              <li><strong>Part A</strong> = Weekend Market List (Grocery)</li>
-              <li><strong>Part B</strong> = Sunday Pantry Soup (Recipe)</li>
-              <li><strong>Part C</strong> = Coastline Field Notes (Travel)</li>
-            </ul>
             <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-stone-800">
-              <li>Meet with any 1 other holder. One section appears on <strong>both</strong> cards—confirm the words match identically!</li>
-              <li>Decode Parts A, B, and C using Section 1, verify &amp; drop each part’s final Luhn check digit.</li>
-              <li>Stack A, B, and C vertically and <strong>add each column, keeping only the last digit</strong> (drop tens: e.g. 7+8+9=24 → <strong>4</strong>).</li>
+              <li>
+                Both cards must have the same <strong>No.</strong> at the top. If not, they do not
+                belong together.
+              </li>
+              <li>One section is on both cards. Its words must be exactly the same.</li>
+              <li>
+                You now have three sections: {SHARE_THEME_MAP.A.title}, {SHARE_THEME_MAP.B.title} and{' '}
+                {SHARE_THEME_MAP.C.title}. Turn each into digits and check it as in part 2. Each
+                section counts as one only line, even if it wraps.
+              </li>
+              <li>
+                Set aside the check digits, write the three numbers under each other and{' '}
+                <strong>add each column, keeping only the last digit</strong> (7+8+9=24 →{' '}
+                <strong>4</strong>).
+              </li>
             </ol>
           </div>
         </section>
@@ -140,12 +162,11 @@ export function PaperCardView() {
         {/* 4. Complete 36-Symbol Alphanumeric Table (00-35) */}
         <section className="mt-4 rounded-xl border border-stone-400 bg-white p-3">
           <h2 className="text-[11px] font-bold uppercase tracking-wider text-stone-900">
-            4. 36-Symbol Alphanumeric Table (For 1Password / Apple Recovery Keys — Pairs 00–35)
+            4. Codes With Letters (Pairs 00–35)
           </h2>
           <p className="mt-0.5 text-[10px] text-stone-600">
-            After verifying &amp; dropping each line’s final Luhn check digit, split the remaining
-            digits into 2-digit pairs and look up each symbol below (dashes/spaces were dropped on
-            encoding):
+            Set aside the check digits, join the lines, split the digits into pairs and look up each
+            pair. Dashes and spaces were left out when the sheet was made.
           </p>
           <div className="mt-2 grid grid-cols-6 gap-1 font-mono text-[10px] sm:grid-cols-9">
             {ALPHA36_CHARS.split('').map((ch, idx) => (
@@ -162,7 +183,7 @@ export function PaperCardView() {
         </section>
 
         <footer className="mt-3 flex items-center justify-between border-t border-stone-300 pt-2 text-[10px] text-stone-500">
-          <span>Katapayadi Format v2.0 · Zero-software recovery card (keep separate from Digit Book)</span>
+          <span>Katapayadi Format v2.1 · Keep apart from the sheets it decodes</span>
           <span>No personal key or table shift required</span>
         </footer>
       </article>

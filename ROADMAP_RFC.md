@@ -103,17 +103,18 @@ When reviewing this page and posting your analysis on **GitHub Issue #1**, pleas
 
 ---
 
-## 7. Agreed Single Roadmap (v2.0 — Implemented)
+## 7. Agreed Single Roadmap (v2.0 — Implemented, updated for v2.1)
 
 - **D1 — Direction:** **Path A (Offline Digit Book)** is the only direction. Paths B (stateless password manager) and C (full local vault + browser extension) are closed for v2.0.
 - **D2 — Trustworthy Recovery First:**
   - Both Playground and Digit Book strictly refuse unsupported characters (no silent letter dropping).
   - Pre-mount pristine HTML capture prevents Offline HTML export from leaking typed secrets.
-  - Paper-decodable backup formats: **Numeric Secrets** (PINs, Google 8-digit codes, 48-digit BitLocker keys) and **36-Symbol Alphanumeric (`0–9, A–Z` → `00–35`)** with per-5-char Luhn check digits (dashes/spaces dropped with notice; lowercase/symbols refused). BigInt hex removed from paper-guaranteed mode (retained in Decoder for v1 compatibility).
-  - Self-contained **Format v2.0 Paper Decoder Card** prints the 2-row table, 36-symbol chart, worked Luhn hand-verification steps, and 2-of-3 recovery steps.
+  - Paper-decodable backup formats: **Numeric Secrets** (PINs, Google 8-digit codes, 48-digit BitLocker keys) and **36-Symbol Alphanumeric (`0–9, A–Z` → `00–35`)** in lines of 5 characters (dashes/spaces dropped with notice; lowercase/symbols refused). BigInt hex removed from paper-guaranteed mode (retained in Decoder for v1 compatibility).
+  - *v2.1:* every line ends in two hand-computable check digits that also cover its line number, its length and whether it is the last line. Lost and swapped lines always fail. The Decode page shows no code unless every line passes. v2.0 sheets (one Luhn digit) can still be read.
+  - Self-contained **Format v2.1 Paper Decoder Card** prints the 2-row table, 36-symbol chart, worked check-digit steps, and 2-of-3 recovery steps.
 - **D3 — Explicit Cut:** **Tessera** monthly anti-voice-scam code card is cut from v2.0.
-- **D4 — Hand-Computable 2-of-3 Split:** Replicated additive mod-10 split (`crypto.getRandomValues` rejection sampling) for numeric secrets up to 16 digits. Uses themes as implicit labels (**Part A = Grocery List**, **Part B = Kitchen Recipe**, **Part C = Travel Diary**) with identical words across holders so pairs verify their shared section by eye before adding `(A + B + C) mod 10`. No GF(256); crypto seeds link out to `codex32 (BIP-93)`.
-- **D5 — Mandatory Recovery Drill:** No Digit Book entry counts as backed up until it passes the masked recovery drill (all 3 pairs for 2-of-3 splits); unverified entries print with a visible `UNVERIFIED DRAFT` stamp.
+- **D4 — Hand-Computable 2-of-3 Split:** Replicated additive mod-10 split (`crypto.getRandomValues` rejection sampling) for numeric secrets up to 16 digits. Uses themes as implicit labels (**Part A = Grocery List**, **Part B = Kitchen Recipe**, **Part C = Travel Diary**) with identical words across holders so pairs verify their shared section by eye before adding `(A + B + C) mod 10`. *v2.1:* all three cards of one printing carry the same random 4-digit set number. No GF(256); crypto seeds link out to `codex32 (BIP-93)`.
+- **D5 — Mandatory Recovery Drill:** No Digit Book entry counts as backed up until it passes the masked recovery drill. *v2.1:* the drill also asks for the check digits, which exist only on the paper; splits need one sum plus a comparison of the repeated sections on all three cards; and a new printout resets the result. Printed stamps were replaced by a blank square to tick by hand, because the stamps gave the disguise away.
 - **D6 — No Personal Key or Table Shift in Digit Book:** Digit Book always uses Standard Shift `+0` with zero personal key. Both remain in Playground as puzzles, and Decoder supports v1 legacy notes.
 - **D7 — Memory-Only Storage & Paper-Only Recovery Drill:** Digit Book keeps entries strictly in RAM (zero `localStorage`, `IndexedDB`, cookies, or URL state—enforced by automated test) and masks both the original secret *and* on-screen disguised words during the Recovery Drill so users verify from their printed page.
 - **D8 — In-App Glance-Obscurity Warning (Never Printed):** Unsplit Digit Book entries show an explicit in-app warning that the public table provides glance-only obscurity, not cryptographic protection—strictly excluded from printed disguised sheets (enforced by automated test).

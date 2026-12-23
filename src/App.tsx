@@ -15,6 +15,7 @@ export function App() {
   const [secretInput, setSecretInput] = useState('2891');
   const [theme, setTheme] = useState<DisguiseTheme>('travel');
   const [decoderText, setDecoderText] = useState('');
+  const [decoderIsPaper, setDecoderIsPaper] = useState(true);
   const [bookEntries, setBookEntries] = useState<DigitBookEntry[]>([]);
   const [config, setConfig] = useState<SharedCipherConfig>({
     mode: 'dense',
@@ -30,11 +31,19 @@ export function App() {
 
   const handleSendToDecoder = (disguisedText: string) => {
     setDecoderText(disguisedText);
+    setDecoderIsPaper(false);
     setTab('decode');
   };
 
+  const handleWipeEverything = () => {
+    setBookEntries([]);
+    setSecretInput('');
+    setDecoderText('');
+    updateConfig({ keyDigits: '' });
+  };
+
   /**
-   * D2 Finding #3 fix: downloads the blank pre-mount HTML captured before React
+   * Downloads the blank pre-mount HTML captured before React
    * rendered, so zero typed secrets or DOM state are ever written into the file.
    */
   const handleDownloadOfflineHtml = () => {
@@ -68,7 +77,7 @@ export function App() {
                 Katapayadi
               </span>
               <span className="block text-[11px] font-medium text-stone-400">
-                683 CE Hand-Decodable Secret Disguiser &amp; Digit Book (v2.0)
+                683 CE Hand-Decodable Secret Disguiser &amp; Digit Book
               </span>
             </div>
           </button>
@@ -149,6 +158,7 @@ export function App() {
             entries={bookEntries}
             onEntriesChange={setBookEntries}
             onOpenPaperCard={() => setTab('card')}
+            onWipeEverything={handleWipeEverything}
           />
         )}
 
@@ -156,6 +166,8 @@ export function App() {
           <DecoderView
             text={decoderText}
             onTextChange={setDecoderText}
+            isPaperBackup={decoderIsPaper}
+            onIsPaperBackupChange={setDecoderIsPaper}
             config={config}
             onConfigChange={updateConfig}
           />

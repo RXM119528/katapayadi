@@ -1,5 +1,6 @@
 import { solveDisguise, type DisguiseSolution, type DisguiseTheme } from './dictionary.ts';
-import { computeLuhnCheckDigit, decodeDisguisedText, verifyLuhn } from './katapayadi.ts';
+import { decodeDisguisedText, verifyLuhn } from './katapayadi.ts';
+import { CHECK_LENGTH, computeLineCheck, SINGLE_LINE, verifyLineCheck } from './paperFormat.ts';
 
 export const MAX_SPLIT_DIGITS = 16;
 
@@ -11,28 +12,31 @@ export type ShareLabel = 'A' | 'B' | 'C';
  * receive identical words so they can visually compare their shared section first.
  */
 export const SHARE_THEME_MAP: Record<ShareLabel, { theme: DisguiseTheme; title: string }> = {
-  A: { theme: 'grocery', title: 'Part A · Grocery List' },
-  B: { theme: 'recipe', title: 'Part B · Kitchen Recipe' },
-  C: { theme: 'travel', title: 'Part C · Travel Diary' },
+  A: { theme: 'grocery', title: 'Weekend Market List' },
+  B: { theme: 'recipe', title: 'Sunday Pantry Soup' },
+  C: { theme: 'travel', title: 'Coastline Field Notes' },
 };
 
 export interface SplitPart {
   label: ShareLabel;
   theme: DisguiseTheme;
   title: string;
-  digits: string; // raw share digits (without check digit)
-  digitsWithCheck: string; // digits + Luhn check digit
+  digits: string; // raw share digits (without check digits)
+  digitsWithCheck: string; // digits + two check digits
   disguisedText: string;
   solution: DisguiseSolution;
 }
 
 export interface HolderBundle {
+  /** Same on all three cards of one printing, so cards from different printings stand out. */
+  setNumber: string;
   holderNumber: 1 | 2 | 3;
   name: string;
   parts: [SplitPart, SplitPart];
 }
 
 export interface Split2of3Result {
+  setNumber: string;
   secret: string;
   parts: Record<ShareLabel, SplitPart>;
   holders: [HolderBundle, HolderBundle, HolderBundle];
@@ -72,7 +76,7 @@ function secureSeed(): number {
  * - Compute r3 (Part C) = (secret - r1 - r2) mod 10 digit-by-digit.
  * - Holder 1 gets (A, B), Holder 2 gets (B, C), Holder 3 gets (C, A).
  * - Any 1 holder learns 0 bits (all 10^n secrets remain equally likely).
- * - Any 2 holders verify their shared part matches identically, then add A + B + C (mod 10).
+ * - Any 2 holders verify the set number and shared part match, then add A + B + C (mod 10).
  */
 export function createSplit2of3(rawSecret: string): Split2of3Result {
   const cleaned = rawSecret.trim().replace(/[\s-]/g, '');
@@ -97,14 +101,13 @@ export function createSplit2of3(rawSecret: string): Split2of3Result {
 
   const makePart = (label: ShareLabel, digits: string): SplitPart => {
     const meta = SHARE_THEME_MAP[label];
-    const check = computeLuhnCheckDigit(digits);
-    const digitsWithCheck = digits + check;
+    const digitsWithCheck = digits + computeLineCheck(digits, SINGLE_LINE);
     const solution = solveDisguise({
-      digits,
+      digits: digitsWithCheck,
       mode: 'dense',
       theme: meta.theme,
       tableShift: 0,
-      useCheckDigits: true,
+      useCheckDigits: false, // check digits are already appended
       seed: secureSeed(),
     });
     return {
@@ -113,7 +116,8 @@ export function createSplit2of3(rawSecret: string): Split2of3Result {
       title: meta.title,
       digits,
       digitsWithCheck,
-      disguisedText: solution.plainText,
+      // One part is one line on paper, however many words it takes.
+      disguisedText: solution.plainText.replace(/\n/g, meta.theme === 'grocery' ? ', ' : ' '),
       solution,
     };
   };
@@ -122,13 +126,17 @@ export function createSplit2of3(rawSecret: string): Split2of3Result {
   const partB = makePart('B', r2);
   const partC = makePart('C', r3);
 
+  // Random and unrelated to the secret, so printing it reveals nothing.
+  const setNumber = secureRandomDigits(4);
+
   const holders: [HolderBundle, HolderBundle, HolderBundle] = [
-    { holderNumber: 1, name: 'Holder 1', parts: [partA, partB] },
-    { holderNumber: 2, name: 'Holder 2', parts: [partB, partC] },
-    { holderNumber: 3, name: 'Holder 3', parts: [partC, partA] },
+    { setNumber, holderNumber: 1, name: 'Holder 1', parts: [partA, partB] },
+    { setNumber, holderNumber: 2, name: 'Holder 2', parts: [partB, partC] },
+    { setNumber, holderNumber: 3, name: 'Holder 3', parts: [partC, partA] },
   ];
 
   return {
+    setNumber,
     secret: cleaned,
     parts: { A: partA, B: partB, C: partC },
     holders,
@@ -143,113 +151,95 @@ export interface PairRecoveryResult {
   error?: string;
 }
 
+export interface HolderCardInput {
+  setNumber?: string;
+  parts: { label: ShareLabel; disguisedText: string }[];
+}
+
 /**
- * Recovers a 2-of-3 secret from any two holder bundles (or two text inputs per holder).
- * Verifies:
- * 1. The shared part's words/digits match identically across both holders (catches wrong runs/typos).
- * 2. Each of Parts A, B, C passes its own Luhn Mod-10 check digit.
- * 3. Adds A + B + C digit-by-digit (mod 10).
+ * Recovers a 2-of-3 secret from any two holder cards. Checks, in order:
+ * 1. Both cards carry the same set number (same printing).
+ * 2. Every part passes its check digits.
+ * 3. The part both cards carry decodes to the same digits.
+ * 4. All parts have the same length; then adds A + B + C digit by digit (mod 10).
+ *
+ * `olderCards` reads v2.0 cards, which had one Luhn digit and no set number.
  */
 export function recoverFromTwoHolders(
-  holderX: { parts: { label: ShareLabel; disguisedText: string }[] },
-  holderY: { parts: { label: ShareLabel; disguisedText: string }[] },
+  holderX: HolderCardInput,
+  holderY: HolderCardInput,
+  options: { olderCards?: boolean } = {},
 ): PairRecoveryResult {
-  const mapX = new Map<ShareLabel, string>();
-  const mapY = new Map<ShareLabel, string>();
-  for (const p of holderX.parts) mapX.set(p.label, p.disguisedText.trim());
-  for (const p of holderY.parts) mapY.set(p.label, p.disguisedText.trim());
+  const { olderCards = false } = options;
+  const fail = (error: string, extra: Partial<PairRecoveryResult> = {}): PairRecoveryResult => ({
+    ok: false,
+    secret: '',
+    error,
+    ...extra,
+  });
+
+  if (!olderCards) {
+    const x = (holderX.setNumber ?? '').replace(/\D/g, '');
+    const y = (holderY.setNumber ?? '').replace(/\D/g, '');
+    if (x.length !== 4 || y.length !== 4) {
+      return fail('Type the 4-digit number printed at the top of each card.');
+    }
+    if (x !== y) {
+      return fail(
+        'These two cards do not belong together: the numbers at the top are different. Find two cards with the same number.',
+      );
+    }
+  }
 
   const labels: ShareLabel[] = ['A', 'B', 'C'];
+  const mapX = new Map(holderX.parts.map((p) => [p.label, p.disguisedText.trim()]));
+  const mapY = new Map(holderY.parts.map((p) => [p.label, p.disguisedText.trim()]));
   const sharedLabels = labels.filter((l) => mapX.has(l) && mapY.has(l));
-  if (sharedLabels.length !== 1) {
-    return {
-      ok: false,
-      secret: '',
-      error: 'Pick two different holders who share exactly one common part (A, B, or C).',
-    };
+  if (mapX.size !== 2 || mapY.size !== 2 || sharedLabels.length !== 1) {
+    return fail('Pick two different cards. Exactly one section should appear on both of them.');
   }
   const sharedLabel = sharedLabels[0]!;
-  const textX = mapX.get(sharedLabel)!;
-  const textY = mapY.get(sharedLabel)!;
 
-  const decodePart = (text: string) =>
-    decodeDisguisedText(text, {
-      mode: 'dense',
-      tableShift: 0,
-      useCheckDigits: true,
-      perLineCheck: false,
-    });
-
-  const decSharedX = decodePart(textX);
-  const decSharedY = decodePart(textY);
-
-  if (!decSharedX.ok || !decSharedY.ok || !verifyLuhn(decSharedX.rawDigits) || !verifyLuhn(decSharedY.rawDigits)) {
-    return {
-      ok: false,
-      secret: '',
-      sharedLabel,
-      sharedWordsMatch: false,
-      error: `Check digit failed on shared Part ${sharedLabel} (${SHARE_THEME_MAP[sharedLabel].title}). Re-check your handwriting.`,
-    };
-  }
-
-  const sharedWordsMatch =
-    textX.toLowerCase().replace(/\s+/g, ' ') === textY.toLowerCase().replace(/\s+/g, ' ');
-  if (decSharedX.secretDigits !== decSharedY.secretDigits) {
-    return {
-      ok: false,
-      secret: '',
-      sharedLabel,
-      sharedWordsMatch: false,
-      error: `Shared Part ${sharedLabel} does NOT match between the two holders! These notes come from different print runs or have a transcription error.`,
-    };
-  }
-
-  const decoded: Partial<Record<ShareLabel, string>> = {
-    [sharedLabel]: decSharedX.secretDigits,
+  const decodePart = (text: string): string | null => {
+    const { rawDigits } = decodeDisguisedText(text, { mode: 'dense', useCheckDigits: false });
+    if (olderCards) return verifyLuhn(rawDigits) ? rawDigits.slice(0, -1) : null;
+    return verifyLineCheck(rawDigits, SINGLE_LINE) ? rawDigits.slice(0, -CHECK_LENGTH) : null;
   };
 
-  for (const label of labels) {
-    if (label === sharedLabel) continue;
-    const text = mapX.get(label) ?? mapY.get(label);
-    if (!text) {
-      return { ok: false, secret: '', error: `Missing Part ${label}.` };
+  const decoded = {} as Record<ShareLabel, string>;
+  for (const map of [mapX, mapY]) {
+    for (const [label, text] of map) {
+      const digits = decodePart(text);
+      if (digits === null) {
+        return fail(
+          `The words under "${SHARE_THEME_MAP[label].title}" have a mistake. Check them against the card.`,
+          { sharedLabel },
+        );
+      }
+      if (decoded[label] !== undefined && decoded[label] !== digits) {
+        return fail(
+          `"${SHARE_THEME_MAP[label].title}" is different on the two cards, so they come from different printings or one was copied wrongly.`,
+          { sharedLabel, sharedWordsMatch: false },
+        );
+      }
+      decoded[label] = digits;
     }
-    const res = decodePart(text);
-    if (!res.ok) {
-      return {
-        ok: false,
-        secret: '',
-        sharedLabel,
-        sharedWordsMatch,
-        error: `Check digit failed on Part ${label} (${SHARE_THEME_MAP[label].title}).`,
-      };
-    }
-    decoded[label] = res.secretDigits;
   }
 
-  const a = decoded.A!;
-  const b = decoded.B!;
-  const c = decoded.C!;
+  const { A: a, B: b, C: c } = decoded;
   if (a.length !== b.length || b.length !== c.length) {
-    return {
-      ok: false,
-      secret: '',
-      sharedLabel,
-      sharedWordsMatch,
-      error: 'Parts A, B, and C have different digit lengths — check for missing words.',
-    };
+    return fail('The three sections have different lengths. Check for missing words.', { sharedLabel });
   }
 
   let secret = '';
   for (let i = 0; i < a.length; i += 1) {
     secret += String((Number(a[i]) + Number(b[i]) + Number(c[i])) % 10);
   }
-
+  const normal = (t: string) => t.toLowerCase().replace(/[^a-z]+/g, ' ').trim();
   return {
     ok: true,
     secret,
     sharedLabel,
-    sharedWordsMatch,
+    sharedWordsMatch: normal(mapX.get(sharedLabel)!) === normal(mapY.get(sharedLabel)!),
   };
 }

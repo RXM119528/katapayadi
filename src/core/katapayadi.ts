@@ -15,8 +15,8 @@ const ROW_1_BASE = ['B', 'C', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'M'] as const;
 const ROW_2_BASE = ['N', 'P', 'Q', 'R', 'S', 'T', 'V', 'W', 'X', 'Z'] as const;
 
 export const ALPHA36_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-export const ALPHA36_GROUP_SIZE = 5; // 5 symbols = 10 digits + 1 Luhn check digit
-export const DIGIT_GROUP_SIZE = 6; // 6 digits + 1 Luhn check digit for long numeric backups
+export const ALPHA36_GROUP_SIZE = 5; // 5 symbols = 10 digits per line, before check digits
+export const DIGIT_GROUP_SIZE = 6; // 6 digits per line for long numeric backups, before check digits
 
 export function normalizeShift(shift: number): number {
   const n = Math.trunc(shift) % 10;
@@ -318,25 +318,6 @@ export function digitsToSecret(digits: string, format: InputFormat): { value: st
   return { value: text };
 }
 
-/**
- * Splits verified Digit Book payloads into check-digited groups so any single
- * transcription error pinpoints the exact line/group on paper:
- * - digits: if <= 8 digits, 1 group; otherwise groups of 6 digits (+1 Luhn each).
- * - alpha36: groups of 5 symbols = 10 digits (+1 Luhn check digit each).
- */
-export function buildVerifiedGroups(rawDigits: string, format: BackupFormat): string[] {
-  const groupDigits = format === 'alpha36' ? ALPHA36_GROUP_SIZE * 2 : DIGIT_GROUP_SIZE;
-  if (format === 'digits' && rawDigits.length <= 8) {
-    return [rawDigits + computeLuhnCheckDigit(rawDigits)];
-  }
-  const groups: string[] = [];
-  for (let i = 0; i < rawDigits.length; i += groupDigits) {
-    const chunk = rawDigits.slice(i, i + groupDigits);
-    groups.push(chunk + computeLuhnCheckDigit(chunk));
-  }
-  return groups;
-}
-
 export interface LineDecodeResult {
   lineNumber: number;
   text: string;
@@ -373,6 +354,14 @@ export function extractWordsFromLine(line: string): string[] {
     .split(/[^A-Za-z']+/)
     .map((w) => w.replace(/'/g, '').trim())
     .filter((w) => w.length > 0);
+}
+
+/**
+ * A custom word must be one plain word: spaces, hyphens and accents split it in two when
+ * the note is read back, which adds an extra digit in Natural mode.
+ */
+export function isSinglePlainWord(word: string): boolean {
+  return /^[A-Za-z]+(?:'[A-Za-z]+)*$/.test(word);
 }
 
 /**
