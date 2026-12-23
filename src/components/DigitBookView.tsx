@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   BookMarked,
   CheckCircle2,
-  ExternalLink,
   EyeOff,
   FileText,
   Plus,
@@ -376,19 +375,6 @@ export function DigitBookView({
             <code>IndexedDB</code>, cookies, or URL state—closing this tab wipes everything), and
             the <strong>Recovery Drill hides on-screen words</strong> so you prove you can decode
             from your <em>printed paper page</em>.
-          </p>
-          <p className="text-[11px] text-stone-400">
-            Backing up a Bitcoin / crypto wallet seed? Use{' '}
-            <a
-              href="https://en.bitcoin.it/wiki/BIP_0093"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-0.5 font-semibold text-amber-300 underline underline-offset-2 hover:text-amber-200"
-            >
-              codex32 (BIP-93)
-              <ExternalLink className="h-3 w-3" />
-            </a>{' '}
-            which is purpose-built for pen-and-paper wallet seed splitting.
           </p>
         </div>
 
