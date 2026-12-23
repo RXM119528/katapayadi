@@ -24,6 +24,7 @@ Disguise numeric PINs, Google 8-digit backup codes, 48-digit BitLocker keys, or 
 
 - If finding the paper would be serious, a code of 3 to 16 numbers is split over **three cards**. Any two give it back. One alone shows only its length.
 - Otherwise it goes on **one sheet** that looks like an ordinary list. Someone who knows the method can read it.
+- The app uses the standard letter table unless you choose one of nine others. The paper then says “Page 2” to “Page 10” at the top, and the decoder card shows that table. This is a matter of taste: it adds no protection.
 - A **decoder card** always prints on its own page, so the paper can be read with a pencil, even without this app.
 - Right after printing, you type the words back from the paper to prove that it works.
 

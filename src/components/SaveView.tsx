@@ -3,31 +3,40 @@ import { useEffect, useState } from 'react';
 import { solveDigitBookBackup, THEMES } from '../core/dictionary.ts';
 import { checkCode, readsBackAs } from '../core/readPaper.ts';
 import { createSplit2of3, SHARE_THEME_MAP, type Split2of3Result } from '../core/split2of3.ts';
+import { pageMark, STANDARD_TABLE } from '../core/tables.ts';
 import { DecoderCard } from './PaperCardView.tsx';
 import { PaperReader } from './PaperReader.tsx';
 import { Steps } from './Steps.tsx';
+import { TablePicker } from './TablePicker.tsx';
 import { FIELD, Heading, LINK, Notice, Panel, PaperSlip, PRIMARY, SECONDARY } from './ui.tsx';
 
-type Step = 'code' | 'serious' | 'print' | 'check' | 'done';
+type Step = 'code' | 'table' | 'serious' | 'print' | 'check' | 'done';
 const STEP_NAMES = [
   'Type your code',
+  'Choose the table',
   'Choose sheet or cards',
   'Look, then print',
   'Check the paper',
   'Put it away safely',
 ];
-const STEP_NUMBER: Record<Step, number> = { code: 1, serious: 2, print: 3, check: 4, done: 5 };
+const STEP_NUMBER: Record<Step, number> = { code: 1, table: 2, serious: 3, print: 4, check: 5, done: 6 };
 
 /** What goes on paper. Kept in memory only and gone when this page closes. */
-type Paper =
+type Paper = { table: number } & (
   | { kind: 'sheet'; title: string; lines: string[] }
-  | { kind: 'cards'; split: Split2of3Result };
+  | { kind: 'cards'; split: Split2of3Result }
+);
 
-function makeSheet(digits: string, format: 'digits' | 'alpha36', themeIndex: number): Paper {
+function makeSheet(
+  digits: string,
+  format: 'digits' | 'alpha36',
+  themeIndex: number,
+  table: number,
+): Paper {
   const theme = THEMES[themeIndex % THEMES.length]!;
   const seed = globalThis.crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000;
-  const { lineTexts } = solveDigitBookBackup(digits, format, theme.id, seed);
-  return { kind: 'sheet', title: theme.headerPreview, lines: lineTexts };
+  const { lineTexts } = solveDigitBookBackup(digits, format, theme.id, seed, table);
+  return { kind: 'sheet', table, title: theme.headerPreview, lines: lineTexts };
 }
 
 interface SaveViewProps {
@@ -41,6 +50,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
   const [paper, setPaper] = useState<Paper | null>(null);
   // Each new sheet gets the next style, so several saved codes don't all look the same.
   const [themeIndex, setThemeIndex] = useState(0);
+  const [table, setTable] = useState(STANDARD_TABLE);
   const checked = checkCode(input);
 
   useEffect(() => {
@@ -49,13 +59,13 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
 
   const newSheet = () => {
     if (checked.status !== 'ok') return;
-    setPaper(makeSheet(checked.digits, checked.format, themeIndex));
+    setPaper(makeSheet(checked.digits, checked.format, themeIndex, table));
     setThemeIndex((n) => n + 1);
     setStep('print');
   };
   const newCards = () => {
     if (checked.status !== 'ok') return;
-    setPaper({ kind: 'cards', split: createSplit2of3(checked.digits) });
+    setPaper({ kind: 'cards', table, split: createSplit2of3(checked.digits, table) });
     setStep('print');
   };
 
@@ -67,6 +77,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
       paper.kind === 'cards'
         ? { cards: paper.split.holders }
         : { lines: paper.lines },
+      paper.table,
     );
 
   const print = () => {
@@ -83,6 +94,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
 
   const saveAnother = () => {
     setInput('');
+    setTable(STANDARD_TABLE);
     setPaper(null);
     setStep('code');
   };
@@ -99,7 +111,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
               className="space-y-5"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (checked.status === 'ok') setStep('serious');
+                if (checked.status === 'ok') setStep('table');
               }}
             >
               <div className="space-y-2">
@@ -158,6 +170,33 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
           </Panel>
         )}
 
+        {step === 'table' && checked.status === 'ok' && (
+          <Panel>
+            <Heading>Choose the letter table</Heading>
+            <p className="text-lg leading-relaxed text-soft">
+              The table decides which letters stand for which number. Table 1 is the standard one. If
+              you’re not sure, keep it.
+            </p>
+            <TablePicker table={table} onChange={setTable} />
+            <Notice tone="info">
+              <p>
+                {table === STANDARD_TABLE
+                  ? 'Your paper will have no page number at the top. That means Table 1.'
+                  : `Your paper will say “Page ${table}” at the top. That means Table ${table}, so nobody has to remember it.`}{' '}
+                All tables hide your code equally well.
+              </p>
+            </Notice>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              <button type="button" onClick={() => setStep('serious')} className={PRIMARY}>
+                Next
+              </button>
+              <button type="button" onClick={() => setStep('code')} className={LINK}>
+                Back
+              </button>
+            </div>
+          </Panel>
+        )}
+
         {step === 'serious' && checked.status === 'ok' && (
           <Panel>
             {checked.canSplit ? (
@@ -197,7 +236,7 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
               </>
             )}
             <div>
-              <button type="button" onClick={() => setStep('code')} className={LINK}>
+              <button type="button" onClick={() => setStep('table')} className={LINK}>
                 Back
               </button>
             </div>
@@ -260,11 +299,14 @@ export function SaveView({ initialCode, onHome }: SaveViewProps) {
             <p className="text-lg leading-relaxed text-soft">
               Pick up what you just printed. The words are hidden here, so this shows that your code
               really comes back from the paper.
+              {paper.table !== STANDARD_TABLE &&
+                ` It should say “Page ${paper.table}” at the top.`}
             </p>
             <PaperReader
               check={{
                 code: checked.code,
                 split: paper.kind === 'cards',
+                table: paper.table,
                 onPassed: () => setStep('done'),
               }}
             />
@@ -361,7 +403,10 @@ function PaperPreview({ paper }: { paper: Paper }) {
   if (paper.kind === 'sheet') {
     return (
       <PaperSlip className="p-6 sm:p-8">
-        <p className="border-b border-line pb-3 text-xl font-bold">{paper.title}</p>
+        <p className="flex justify-between gap-4 border-b border-line pb-3 text-xl font-bold">
+          {paper.title}
+          <span className="shrink-0 text-lg font-normal">{pageMark(paper.table)}</span>
+        </p>
         <ol className="mt-4 list-decimal space-y-2 pl-8 text-xl leading-relaxed">
           {paper.lines.map((line, i) => (
             <li key={i}>{line}</li>
@@ -374,7 +419,10 @@ function PaperPreview({ paper }: { paper: Paper }) {
     <div className="grid gap-5 lg:grid-cols-3">
       {paper.split.holders.map((holder) => (
         <PaperSlip key={holder.holderNumber} className="space-y-3 p-5">
-          <p className="text-right font-mono text-sm">No. {holder.setNumber}</p>
+          <p className="flex justify-between font-mono text-sm">
+            <span>{pageMark(paper.table)}</span>
+            <span>No. {holder.setNumber}</span>
+          </p>
           {holder.parts.map((part) => (
             <div key={part.label}>
               <p className="font-bold italic">{part.title}</p>
@@ -392,15 +440,17 @@ function PaperPreview({ paper }: { paper: Paper }) {
  * The empty square is for the owner to tick after checking the paper.
  */
 function PrintedPages({ paper }: { paper: Paper }) {
-  const page = 'print-only-card print-page-break hidden rounded-2xl bg-white p-6 text-stone-900';
+  const page = pageMark(paper.table);
+  const pageStyle = 'print-only-card print-page-break hidden rounded-2xl bg-white p-6 text-stone-900';
   const square = <span className="h-3.5 w-3.5 shrink-0 border border-stone-500" />;
   return (
     <div>
       {paper.kind === 'sheet' ? (
-        <article className={page}>
-          <h1 className="border-b-2 border-stone-900 pb-3 font-editorial text-2xl font-bold text-stone-950">
-            Notes &amp; Lists
-          </h1>
+        <article className={pageStyle}>
+          <header className="flex items-center justify-between border-b-2 border-stone-900 pb-3">
+            <h1 className="font-editorial text-2xl font-bold text-stone-950">Notes &amp; Lists</h1>
+            <span className="font-mono text-sm">{page}</span>
+          </header>
           <section className="mt-5 rounded-xl border border-stone-400 p-4">
             <div className="flex items-center justify-between gap-2 border-b border-stone-200 pb-2">
               <h2 className="font-editorial text-base font-bold text-stone-950">{paper.title}</h2>
@@ -417,10 +467,11 @@ function PrintedPages({ paper }: { paper: Paper }) {
         </article>
       ) : (
         paper.split.holders.map((holder) => (
-          <article key={holder.holderNumber} className={page}>
+          <article key={holder.holderNumber} className={pageStyle}>
             <header className="flex items-center justify-between border-b-2 border-stone-900 pb-3">
               <h1 className="font-editorial text-2xl font-bold text-stone-950">Notes &amp; Lists</h1>
               <div className="flex items-center gap-3 font-mono text-sm">
+                <span>{page}</span>
                 <span>No. {holder.setNumber}</span>
                 {square}
               </div>
@@ -440,7 +491,7 @@ function PrintedPages({ paper }: { paper: Paper }) {
           </article>
         ))
       )}
-      <DecoderCard printOnly />
+      <DecoderCard printOnly table={paper.table} />
     </div>
   );
 }

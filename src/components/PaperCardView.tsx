@@ -1,13 +1,22 @@
 import { Printer } from 'lucide-react';
-import { ALPHA36_CHARS, getTableColumns } from '../core/katapayadi.ts';
+import { useState } from 'react';
+import { ALPHA36_CHARS, getTableColumns, wordToDigitsDense } from '../core/katapayadi.ts';
 import { CHECK_MULTIPLIERS, computeLineCheck, SINGLE_LINE } from '../core/paperFormat.ts';
 import { SHARE_THEME_MAP } from '../core/split2of3.ts';
+import { STANDARD_TABLE, tableShift } from '../core/tables.ts';
+import { PageSelect } from './TablePicker.tsx';
 import { PRIMARY } from './ui.tsx';
 
 /** The printable card. It goes out with every backup, on a page of its own. */
-export function DecoderCard({ printOnly = false }: { printOnly?: boolean }) {
-  // Printed sheets always use the standard table, so this card never needs a shift or key.
-  const columns = getTableColumns(0);
+export function DecoderCard({
+  printOnly = false,
+  table = STANDARD_TABLE,
+}: {
+  printOnly?: boolean;
+  table?: number;
+}) {
+  const columns = getTableColumns(tableShift(table));
+  const example = wordToDigitsDense('Peakline', tableShift(table)).split('').join(' ');
 
   return (
     <article className={`print-only-card mx-auto max-w-3xl rounded-2xl border-2 border-stone-700 bg-white p-5 text-stone-900 sm:p-7 ${printOnly ? 'hidden' : ''}`}>
@@ -68,7 +77,16 @@ export function DecoderCard({ printOnly = false }: { printOnly?: boolean }) {
           <strong>Rule:</strong> Cross out vowels (<span className="font-mono font-bold">A E I O U Y</span>),
           spaces, and punctuation. Convert every remaining consonant left-to-right using the
           table. <em>Example:</em> <strong className="font-editorial">Peak line</strong> →{' '}
-          <span className="font-mono font-bold">P K L N → 2 8 9 1</span>.
+          <span className="font-mono font-bold">P K L N → {example}</span>.
+          </p>
+          <p className="mt-1 text-[11px] text-stone-700">
+            <strong>
+              {table === STANDARD_TABLE
+                ? 'This table is for paper with no page number at the top (that counts as Page 1).'
+                : `This table is for paper that says “Page ${table}” at the top. No page number counts as Page 1.`}
+            </strong>{' '}
+            Different page number? For each page <strong>higher</strong> than {table}, take 1 away
+            from every digit (0 becomes 9). For each page <strong>lower</strong>, add 1 (9 becomes 0).
         </p>
       </section>
 
@@ -94,6 +112,10 @@ export function DecoderCard({ printOnly = false }: { printOnly?: boolean }) {
             <li>
               Add <strong>50</strong> on the last or only line. Add <strong>30</strong> on every
               line if the code has letters. Not sure? Try without 30 first.
+            </li>
+            <li>
+              Only if the paper has a page number and the count of digits is odd: add the page
+              number minus 1.
             </li>
             <li>
               The last two digits of the total must equal the two you set aside. If not, a word or
@@ -165,6 +187,7 @@ export function DecoderCard({ printOnly = false }: { printOnly?: boolean }) {
 }
 
 export function PaperCardView() {
+  const [table, setTable] = useState(STANDARD_TABLE);
   return (
     <div className="space-y-4">
       <div className="no-print flex flex-wrap items-center justify-between gap-5">
@@ -181,7 +204,14 @@ export function PaperCardView() {
           Print another card
         </button>
       </div>
-      <DecoderCard />
+      <div className="no-print">
+        <PageSelect
+          table={table}
+          onChange={setTable}
+          label="Which paper is the card for?"
+        />
+      </div>
+      <DecoderCard table={table} />
     </div>
   );
 }

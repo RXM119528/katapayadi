@@ -10,14 +10,16 @@ import {
   verifyLuhn,
   wordToDigitsDense,
 } from '../src/core/katapayadi.ts';
+import { pageMark, TABLES, tableShift } from '../src/core/tables.ts';
 import { decodeSadratnamalaPi } from '../src/core/sanskritPi.ts';
 import {
   buildCheckedLines,
   computeLineCheck,
   decodePaperBackup,
   SINGLE_LINE,
+  verifyLineCheck,
 } from '../src/core/paperFormat.ts';
-import { checkCode, readsBackAs, readTypedPaper, toCardDrafts } from '../src/core/readPaper.ts';
+import { checkCode, readsBackAs, readTwoCards, readTypedPaper, toCardDrafts, typedTable } from '../src/core/readPaper.ts';
 import { createSplit2of3, MAX_SPLIT_DIGITS, recoverFromTwoCards, type HolderBundle } from '../src/core/split2of3.ts';
 
 describe('Katapayadi v2.0 core cipher & strict validation (D2)', () => {
@@ -287,6 +289,89 @@ describe('checking on screen before printing', () => {
   });
 });
 
+describe('choosing one of the ten tables', () => {
+  const codesOf = (text: string, table: number) => {
+    const r = readTypedPaper(text, table);
+    return r.kind === 'lists' ? r.lists.map((l) => l.result.secret) : [r.kind];
+  };
+
+  it('makes every line fail when it is read with the wrong table', () => {
+    // Straight on the digits, for every length a line can have.
+    const surprises: string[] = [];
+    for (let length = 1; length <= 16; length += 1) {
+      for (let n = 0; n < 60; n += 1) {
+        const payload = Array.from({ length }, (_, i) => (n * 7 + i * i * 3 + (n >> 2)) % 10).join('');
+        for (const table of TABLES) {
+          const line = payload + computeLineCheck(payload, { ...SINGLE_LINE, table });
+          for (const other of TABLES) {
+            const seen = [...line].map((d) => (Number(d) + table - other + 10) % 10).join('');
+            const passes = verifyLineCheck(seen, { ...SINGLE_LINE, table: other });
+            if (passes !== (table === other)) surprises.push(`${payload}: ${table} as ${other}`);
+          }
+        }
+      }
+    }
+    expect(surprises).toEqual([]);
+  });
+
+  it('gives no code for a real sheet with the wrong page number, and asks about the right one', () => {
+    const pins = Array.from({ length: 120 }, (_, i) => String(i * 83).padStart(4, '0'));
+    const more = ['7', '757', '35109', '3315924', '48291037', '123456789012', 'A3K9XM2P7Q', 'Z'];
+    for (const [n, code] of [...pins, ...more].entries()) {
+      const format = /^\d+$/.test(code) ? 'digits' : 'alpha36';
+      const table = TABLES[n % 10]!;
+      const { digits } = secretToDigits(code, format);
+      const { lineTexts } = solveDigitBookBackup(digits, format, THEMES[n % 4]!.id, n, table);
+      expect(readsBackAs(code, { lines: lineTexts }, table)).toBe(true);
+      for (const other of TABLES) {
+        if (other === table) continue;
+        expect(readTypedPaper(lineTexts.join('\n'), other)).toMatchObject({ fits: [table] });
+        expect(codesOf(lineTexts.join('\n'), other).join('')).toBe('');
+      }
+    }
+  });
+
+  it('reads split cards only with their own table', () => {
+    for (const table of TABLES) {
+      const { holders } = createSplit2of3('849201', table);
+      expect(readsBackAs('849201', { cards: holders }, table)).toBe(true);
+      const cards = [typed(holders[0]), typed(holders[2])] as Parameters<typeof readTwoCards>[0];
+      for (const other of TABLES) {
+        if (other === table) continue;
+        expect(readTwoCards(cards, other)).toMatchObject({ result: { ok: false }, fits: [table] });
+      }
+    }
+  });
+
+  it('finds the page number in typed text, and the paper beats the screen', () => {
+    expect(pageMark(1)).toBe('');
+    expect(typedTable('Notes & Lists\nWeekend Market List\n1. Cake, Lean, Guava')).toBeNull();
+    for (const table of [2, 10]) {
+      const { lineTexts } = solveDigitBookBackup('48291037', 'digits', 'grocery', 4, table);
+      const text = [`Notes & Lists ${pageMark(table)}`, 'Weekend Market List', ...lineTexts].join('\n');
+      expect(typedTable(text)).toBe(table);
+      expect(codesOf(text, table)).toEqual(['48291037']);
+      const { holders } = createSplit2of3('849201', table);
+      for (const top of [`Notes & Lists ${pageMark(table)} No. ${holders[0].setNumber}`, `No. ${holders[0].setNumber}\n${pageMark(table)}`]) {
+        const card = `${top}\nWeekend Market List\n${holders[0].parts[0].disguisedText}`;
+        expect(typedTable(card)).toBe(table);
+        expect(toCardDrafts(card)[0].setNumber).toBe(holders[0].setNumber);
+      }
+    }
+  });
+
+  it('matches the pencil rule on the decoder card for paper with another page number', () => {
+    for (const card of TABLES) {
+      for (const page of TABLES) {
+        const written = wordToDigitsDense('Peakline Guava', tableShift(page));
+        const withThisCard = wordToDigitsDense('Peakline Guava', tableShift(card));
+        const corrected = [...withThisCard].map((d) => (Number(d) - (page - card) + 20) % 10).join('');
+        expect(corrected).toBe(written);
+      }
+    }
+  });
+});
+
 describe('typing words from paper', () => {
   const codes = (text: string) => {
     const r = readTypedPaper(text);
@@ -379,7 +464,7 @@ describe('D7 & D8 security and privacy guardrails', () => {
     expect(splitAt).toBeGreaterThan(0);
     expect(source.slice(0, splitAt)).toContain('knows this method could read it');
     // The decoder card is a separate page, so its own words are not part of this source.
-    const printed = source.slice(splitAt).replace(/<DecoderCard printOnly \/>/, '');
+    const printed = source.slice(splitAt).replace(/<DecoderCard printOnly [^>]*\/>/, '');
     expect(printed).not.toMatch(/katapayadi|secret|code|decode|verified|format|version/i);
   });
 });

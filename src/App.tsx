@@ -101,7 +101,7 @@ export function App() {
               <Heading>Read a code from paper</Heading>
               <p className="text-lg leading-relaxed text-soft">
                 For sheets and cards printed with this app. It works for codes with only numbers and
-                for codes with letters. You don’t have to choose.
+                for codes with letters.
               </p>
             </div>
             <PaperReader onSaveInstead={(code) => go('save', code)} />

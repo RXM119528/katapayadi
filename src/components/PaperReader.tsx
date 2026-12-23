@@ -4,12 +4,15 @@ import { secretToDigits } from '../core/katapayadi.ts';
 import {
   checkCode,
   EMPTY_CARD,
+  readTwoCards,
   readTypedPaper,
   toCardDrafts,
+  typedTable,
   type CardDraft,
   type ReadResult,
 } from '../core/readPaper.ts';
-import { recoverFromTwoCards, type CardsResult } from '../core/split2of3.ts';
+import { STANDARD_TABLE } from '../core/tables.ts';
+import { PageSelect } from './TablePicker.tsx';
 import { FIELD, LINK, Notice, PRIMARY, SECONDARY } from './ui.tsx';
 
 /** A made-up code with letters in it, so people can see that those work too. */
@@ -26,7 +29,7 @@ interface PaperReaderProps {
    * Set right after printing. Then the code is compared instead of shown, and we already know
    * whether the paper is one sheet or split cards.
    */
-  check?: { code: string; split: boolean; onPassed: () => void };
+  check?: { code: string; split: boolean; table: number; onPassed: () => void };
   /** Offered when someone types a code of their own instead of words from paper. */
   onSaveInstead?: (code: string) => void;
 }
@@ -39,18 +42,26 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
   const [cards, setCards] = useState<[CardDraft, CardDraft] | null>(
     check?.split ? [EMPTY_CARD, EMPTY_CARD] : null,
   );
+  const [table, setTable] = useState(check?.table ?? STANDARD_TABLE);
   const [wrongCode, setWrongCode] = useState(false);
   const isExample = text === EXAMPLE_WORDS;
 
-  const change = (value: string) => {
-    setText(value);
+  const clearResult = () => {
     setResult(null);
     setNotSplit(false);
     setWrongCode(false);
   };
+  const change = (value: string) => {
+    setText(value);
+    clearResult();
+  };
 
-  const read = (value = text) => {
-    const next = readTypedPaper(value);
+  const read = (value = text, chosen = table) => {
+    // In the check after printing we know the table. Otherwise the paper itself knows best.
+    const using = check?.table ?? typedTable(value) ?? chosen;
+    setTable(using);
+    setNotSplit(false);
+    const next = readTypedPaper(value, using);
     if (!check && next.kind === 'split-card') {
       setCards(toCardDrafts(value));
       return;
@@ -70,6 +81,8 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
     return (
       <TwoCards
         cards={cards}
+        table={table}
+        onTableChange={setTable}
         onChange={setCards}
         check={check}
         onBack={
@@ -94,6 +107,15 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
           read();
         }}
       >
+        {!check && (
+          <PageSelect
+            table={table}
+            onChange={(next) => {
+              setTable(next);
+              clearResult();
+            }}
+          />
+        )}
         <label htmlFor="paper-words" className="block text-xl font-bold">
           Type the words from your paper, one line at a time
         </label>
@@ -116,7 +138,7 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
               type="button"
               onClick={() => {
                 change(EXAMPLE_WORDS);
-                read(EXAMPLE_WORDS);
+                read(EXAMPLE_WORDS, STANDARD_TABLE);
               }}
               className={LINK}
             >
@@ -203,6 +225,7 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
                   ))}
                 </ol>
                 <p>If every word matches, a whole line may be missing or in the wrong place.</p>
+                {!check && <OtherPages fits={result.fits} onPick={(t) => read(text, t)} />}
               </Notice>
             ) : (
               <Notice key={n} tone="bad">
@@ -213,6 +236,7 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
                   {!check &&
                     ' Paper printed before the update of 23 December 2026 can’t be read here. Print a new sheet from your original code.'}
                 </p>
+                {!check && <OtherPages fits={result.fits} onPick={(t) => read(text, t)} />}
                 {onSaveInstead && (
                   <>
                     <p>
@@ -237,6 +261,26 @@ export function PaperReader({ check, onSaveInstead }: PaperReaderProps) {
             ),
           )
         ))}
+    </div>
+  );
+}
+
+/** Words can fit another table by chance, so the paper has to confirm it before a code is shown. */
+function OtherPages({ fits, onPick }: { fits: number[]; onPick: (table: number) => void }) {
+  if (fits.length === 0) return null;
+  return (
+    <div className="space-y-3">
+      <p>
+        <strong>Look at the top of your paper.</strong> These words may need another page number.
+        Press a button only if your paper really says so.
+      </p>
+      <div className="flex flex-wrap gap-3">
+        {fits.map((t) => (
+          <button key={t} type="button" onClick={() => onPick(t)} className={SECONDARY}>
+            {t === STANDARD_TABLE ? 'It has no page number' : `It says “Page ${t}”`}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -272,22 +316,42 @@ function Answer({
 
 function TwoCards({
   cards,
+  table,
+  onTableChange,
   onChange,
   check,
   onBack,
 }: {
   cards: [CardDraft, CardDraft];
+  table: number;
+  onTableChange: (table: number) => void;
   onChange: (cards: [CardDraft, CardDraft]) => void;
   check: PaperReaderProps['check'];
   onBack?: () => void;
 }) {
-  const [result, setResult] = useState<CardsResult | null>(null);
+  const [result, setResult] = useState<ReturnType<typeof readTwoCards> | null>(null);
 
   const edit = (index: 0 | 1, patch: Partial<CardDraft>) => {
     const next: [CardDraft, CardDraft] = [...cards];
     next[index] = { ...next[index], ...patch };
     onChange(next);
     setResult(null);
+  };
+
+  const read = (using = table) => {
+    onTableChange(using);
+    const next = readTwoCards(cards, using);
+    if (check && next.result.ok) {
+      if (next.result.secret === check.code) {
+        check.onPassed();
+        return;
+      }
+      next.result = {
+        ok: false,
+        error: 'These cards hold a different code. Use the cards you just printed.',
+      };
+    }
+    setResult(next);
   };
 
   const complete = cards.every((c) => c.setNumber.trim() && c.sections.every((s) => s.trim()));
@@ -298,19 +362,7 @@ function TwoCards({
       autoComplete="off"
       onSubmit={(e) => {
         e.preventDefault();
-        const next = recoverFromTwoCards(...cards);
-        if (check && next.ok) {
-          if (next.secret === check.code) {
-            check.onPassed();
-            return;
-          }
-          setResult({
-            ok: false,
-            error: 'These cards hold a different code. Use the cards you just printed.',
-          });
-          return;
-        }
-        setResult(next);
+        read();
       }}
     >
       <p className="text-xl leading-relaxed">
@@ -318,6 +370,15 @@ function TwoCards({
           ? 'Pick any two of your three cards and type what is on them.'
           : 'Your code is split over three cards. Type what is on any two of them.'}
       </p>
+      {!check && (
+        <PageSelect
+          table={table}
+          onChange={(next) => {
+            onTableChange(next);
+            setResult(null);
+          }}
+        />
+      )}
       <div className="grid gap-4 md:grid-cols-2">
         {([0, 1] as const).map((index) => {
           const name = index === 0 ? 'First card' : 'Second card';
@@ -374,11 +435,12 @@ function TwoCards({
         )}
       </div>
       {result &&
-        (result.ok ? (
-          <Answer code={result.secret} />
+        (result.result.ok ? (
+          <Answer code={result.result.secret} />
         ) : (
           <Notice tone="bad">
-            <p>{result.error}</p>
+            <p>{result.result.error}</p>
+            {!check && <OtherPages fits={result.fits} onPick={read} />}
           </Notice>
         ))}
     </form>
