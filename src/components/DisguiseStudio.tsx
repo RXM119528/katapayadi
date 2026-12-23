@@ -28,6 +28,7 @@ import {
 import {
   ALPHA36_CHARS,
   annotateWord,
+  isSinglePlainWord,
   secretToDigits,
   wordToDigits,
   type EncodingMode,
@@ -188,7 +189,10 @@ export function DisguiseStudio({
     return wordToDigits(customWordInput.trim(), config.mode, config.tableShift);
   }, [customWordInput, config.mode, config.tableShift]);
 
-  const customWordValid = Boolean(activeSlot && customWordDigits === activeSlot.digits);
+  const customWordIsPlain = isSinglePlainWord(customWordInput.trim());
+  const customWordValid = Boolean(
+    activeSlot && customWordIsPlain && customWordDigits === activeSlot.digits,
+  );
 
   // Build concise inline 3-step pencil decode preview for the first line
   const firstLineWords = useMemo(() => {
@@ -251,7 +255,7 @@ export function DisguiseStudio({
     Boolean(config.keyDigits);
   const activeThemeMeta = THEMES.find((t) => t.id === theme) ?? THEMES[0]!;
 
-  // Explicit 1-click helper when strict D2 validation rejects letters in Digits mode or lowercase in Alphanumeric mode
+  // Explicit 1-click helper when strict validation rejects letters in Digits mode or lowercase in Alphanumeric mode
   const upperCandidate = secretInput.toUpperCase();
   const alpha36IfUpper = useMemo(
     () => (inputError && secretInput.trim() ? secretToDigits(upperCandidate, 'alpha36') : null),
@@ -529,7 +533,7 @@ export function DisguiseStudio({
                   </div>
                 </div>
 
-                {/* Luhn Check Digit */}
+                {/* Check digit */}
                 <label className="flex cursor-pointer items-center justify-between rounded-lg border border-stone-800 bg-stone-950/60 px-3 py-2">
                   <span className="text-stone-300">
                     Add Mod-10 typo check digit{config.mode === 'natural' ? ' (per line)' : ''}
@@ -542,7 +546,7 @@ export function DisguiseStudio({
                   />
                 </label>
 
-                {/* Personal Puzzle Shift (Playground only — D6) */}
+                {/* Personal Puzzle Shift (Playground only) */}
                 <div className="space-y-2.5 border-t border-stone-800 pt-3">
                   <p className="flex items-center gap-1.5 font-semibold text-amber-300">
                     <Lock className="h-3.5 w-3.5" />
@@ -821,9 +825,15 @@ export function DisguiseStudio({
                       customWordValid ? 'text-emerald-400' : 'text-stone-400'
                     }`}
                   >
-                    "{customWordInput.trim()}" encodes{' '}
-                    <span className="font-mono font-bold">{customWordDigits || '(none)'}</span> —{' '}
-                    {customWordValid ? 'Exact match!' : `needs "${activeSlot.digits}"`}
+                    {!customWordIsPlain ? (
+                      'Use one plain word: no spaces, hyphens, accents or numbers.'
+                    ) : (
+                      <>
+                        "{customWordInput.trim()}" encodes{' '}
+                        <span className="font-mono font-bold">{customWordDigits || '(none)'}</span> —{' '}
+                        {customWordValid ? 'Exact match!' : `needs "${activeSlot.digits}"`}
+                      </>
+                    )}
                   </p>
                 )}
               </div>
@@ -936,8 +946,8 @@ export function DisguiseStudio({
         <span>
           <strong className="text-stone-300">Note on security:</strong> Katapayadi is{' '}
           <em>steganography</em> (hiding that a secret exists in plain sight), not strong
-          encryption. Use it for everyday PINs, gate/locker codes, or as a disguise over an
-          already-encrypted key—or rotate the table under <strong>Advanced Options</strong>.
+          encryption. Shifting the letter table is a puzzle and adds no real protection. For a code
+          you need to keep, use the <strong className="text-stone-300">Digit Book</strong>.
         </span>
       </p>
     </div>

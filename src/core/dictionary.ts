@@ -1,12 +1,12 @@
 import {
   applyDigitKey,
-  buildVerifiedGroups,
   computeLuhnCheckDigit,
   wordToDigitNatural,
   wordToDigitsDense,
   type BackupFormat,
   type EncodingMode,
 } from './katapayadi.ts';
+import { buildCheckedLines } from './paperFormat.ts';
 
 export type DisguiseTheme = 'grocery' | 'recipe' | 'travel' | 'poem';
 
@@ -544,7 +544,7 @@ export function solveDisguise(options: SolveOptions): DisguiseSolution {
 
 /**
  * Encodes a Digit Book backup entry (D2 & D6: always Shift +0, no personal key,
- * mandatory Luhn check digit per group/line so transcription errors pinpoint the exact line).
+ * two check digits per line that also cover the line's place, see paperFormat.ts).
  */
 export function solveDigitBookBackup(
   rawDigits: string,
@@ -556,14 +556,14 @@ export function solveDigitBookBackup(
   lineTexts: string[];
   plainText: string;
 } {
-  const groups = buildVerifiedGroups(rawDigits, format);
+  const groups = buildCheckedLines(rawDigits, format);
   const lineTexts = groups.map((groupWithCheck, idx) => {
     const sol = solveDisguise({
       digits: groupWithCheck,
       mode: 'dense',
       theme,
       tableShift: 0,
-      useCheckDigits: false, // check digit is already appended to each group!
+      useCheckDigits: false, // check digits are already appended to each line
       seed: seed + idx * 31,
     });
     return sol.slots

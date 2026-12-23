@@ -6,23 +6,38 @@ import {
   digitsToSecret,
   extractWordsFromLine,
 } from '../core/katapayadi.ts';
-import { recoverFromTwoHolders, type ShareLabel } from '../core/split2of3.ts';
+import { decodePaperBackup, type PaperDecodeResult } from '../core/paperFormat.ts';
+import { recoverFromTwoHolders, SHARE_THEME_MAP, type ShareLabel } from '../core/split2of3.ts';
 import { ConsonantTable } from './ConsonantTable.tsx';
 import type { SharedCipherConfig } from './DisguiseStudio.tsx';
 
 interface DecoderViewProps {
   text: string;
   onTextChange: (value: string) => void;
+  /** True for current printed sheets; false for Playground notes and sheets from older versions. */
+  isPaperBackup: boolean;
+  onIsPaperBackupChange: (value: boolean) => void;
   config: SharedCipherConfig;
   onConfigChange: (patch: Partial<SharedCipherConfig>) => void;
 }
 
-export function DecoderView({ text, onTextChange, config, onConfigChange }: DecoderViewProps) {
+export function DecoderView({
+  text,
+  onTextChange,
+  isPaperBackup,
+  onIsPaperBackupChange,
+  config,
+  onConfigChange,
+}: DecoderViewProps) {
   const [decoderTab, setDecoderTab] = useState<'single' | 'split'>('single');
   const [perLineCheck, setPerLineCheck] = useState(false);
   const [checksumOrder, setChecksumOrder] = useState<'v2' | 'v1'>('v2');
 
   // 2-of-3 Pair Decoder state
+  const [showMore, setShowMore] = useState(!isPaperBackup);
+  const [olderCards, setOlderCards] = useState(false);
+  const [cardNumber1, setCardNumber1] = useState('');
+  const [cardNumber2, setCardNumber2] = useState('');
   const [holder1Label1, setHolder1Label1] = useState<ShareLabel>('A');
   const [holder1Text1, setHolder1Text1] = useState('');
   const [holder1Label2, setHolder1Label2] = useState<ShareLabel>('B');
@@ -48,6 +63,9 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
     [text, config, effectivePerLine, checksumOrder],
   );
 
+  const typedOnlyNumbers = /\d/.test(text) && !/[A-Za-z]/.test(text);
+  const paper = useMemo(() => decodePaperBackup(text), [text]);
+
   const formattedSecret = useMemo(
     () => digitsToSecret(decoded.secretDigits, config.format),
     [decoded.secretDigits, config.format],
@@ -57,21 +75,25 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
     if (!holder1Text1.trim() || !holder1Text2.trim() || !holder2Text1.trim() || !holder2Text2.trim()) {
       return null;
     }
+    if (!olderCards && (!cardNumber1.trim() || !cardNumber2.trim())) return null;
     return recoverFromTwoHolders(
       {
+        setNumber: cardNumber1,
         parts: [
           { label: holder1Label1, disguisedText: holder1Text1 },
           { label: holder1Label2, disguisedText: holder1Text2 },
         ],
       },
       {
+        setNumber: cardNumber2,
         parts: [
           { label: holder2Label1, disguisedText: holder2Text1 },
           { label: holder2Label2, disguisedText: holder2Text2 },
         ],
       },
+      { olderCards },
     );
-  }, [holder1Label1, holder1Text1, holder1Label2, holder1Text2, holder2Label1, holder2Text1, holder2Label2, holder2Text2]);
+  }, [olderCards, cardNumber1, cardNumber2, holder1Label1, holder1Text1, holder1Label2, holder1Text2, holder2Label1, holder2Text1, holder2Label2, holder2Text2]);
 
   return (
     <div className="space-y-5">
@@ -86,7 +108,7 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
               : 'border-stone-800 bg-stone-950 text-stone-400 hover:text-stone-200'
           }`}
         >
-          Decode Single Note (v2 &amp; v1 Legacy)
+          Decode one note
         </button>
         <button
           type="button"
@@ -98,7 +120,7 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
           }`}
         >
           <Split className="h-3.5 w-3.5" />
-          Combine 2-of-3 Holder Cards
+          Combine two split cards
         </button>
       </div>
 
@@ -106,20 +128,39 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
         <div className="space-y-4 rounded-2xl border border-stone-800 bg-[#1a1511] p-5">
           <div>
             <h2 className="text-base font-bold text-stone-100">
-              Recover a 2-of-3 Hand-Split Secret
+              Get a number back from two split cards
             </h2>
             <p className="text-xs text-stone-400">
-              Enter both sections from any 2 Holder Cards (Part A = Grocery List, Part B = Kitchen
-              Recipe, Part C = Travel Diary). The app checks that the shared part matches
-              identically, verifies all Luhn check digits, and adds (A + B + C) mod 10.
+              Type the number and both sections from any two of the three cards.
             </p>
           </div>
+
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-stone-300">
+            <input
+              type="checkbox"
+              checked={olderCards}
+              onChange={(e) => setOlderCards(e.target.checked)}
+              className="h-4 w-4 accent-amber-500"
+            />
+            My cards are older and have no “No.” at the top.
+          </label>
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-3 rounded-xl border border-stone-800 bg-stone-950/60 p-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                First Holder’s Card
+                First card
               </h3>
+              {!olderCards && (
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Number on first card"
+                  value={cardNumber1}
+                  onChange={(e) => setCardNumber1(e.target.value)}
+                  placeholder="No. at the top, e.g. 4827"
+                  className="h-10 w-full rounded-lg border border-stone-700 bg-stone-900 px-3 text-sm text-stone-100"
+                />
+              )}
               <div className="space-y-1.5">
                 <select
                   aria-label="Holder 1 Part 1"
@@ -127,15 +168,15 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
                   onChange={(e) => setHolder1Label1(e.target.value as ShareLabel)}
                   className="h-9 w-full rounded-lg border border-stone-700 bg-stone-900 px-2.5 text-xs text-stone-200"
                 >
-                  <option value="A">Part A — Grocery List</option>
-                  <option value="B">Part B — Kitchen Recipe</option>
-                  <option value="C">Part C — Travel Diary</option>
+                  <option value="A">{SHARE_THEME_MAP.A.title}</option>
+                  <option value="B">{SHARE_THEME_MAP.B.title}</option>
+                  <option value="C">{SHARE_THEME_MAP.C.title}</option>
                 </select>
                 <input
                   type="text"
                   value={holder1Text1}
                   onChange={(e) => setHolder1Text1(e.target.value)}
-                  placeholder="Disguised words from first section..."
+                  placeholder="Words under this heading"
                   className="h-10 w-full rounded-lg border border-stone-700 bg-stone-900 px-3 text-sm text-stone-100"
                 />
               </div>
@@ -146,15 +187,15 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
                   onChange={(e) => setHolder1Label2(e.target.value as ShareLabel)}
                   className="h-9 w-full rounded-lg border border-stone-700 bg-stone-900 px-2.5 text-xs text-stone-200"
                 >
-                  <option value="A">Part A — Grocery List</option>
-                  <option value="B">Part B — Kitchen Recipe</option>
-                  <option value="C">Part C — Travel Diary</option>
+                  <option value="A">{SHARE_THEME_MAP.A.title}</option>
+                  <option value="B">{SHARE_THEME_MAP.B.title}</option>
+                  <option value="C">{SHARE_THEME_MAP.C.title}</option>
                 </select>
                 <input
                   type="text"
                   value={holder1Text2}
                   onChange={(e) => setHolder1Text2(e.target.value)}
-                  placeholder="Disguised words from second section..."
+                  placeholder="Words under this heading"
                   className="h-10 w-full rounded-lg border border-stone-700 bg-stone-900 px-3 text-sm text-stone-100"
                 />
               </div>
@@ -162,8 +203,19 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
 
             <div className="space-y-3 rounded-xl border border-stone-800 bg-stone-950/60 p-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                Second Holder’s Card
+                Second card
               </h3>
+              {!olderCards && (
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Number on second card"
+                  value={cardNumber2}
+                  onChange={(e) => setCardNumber2(e.target.value)}
+                  placeholder="No. at the top, e.g. 4827"
+                  className="h-10 w-full rounded-lg border border-stone-700 bg-stone-900 px-3 text-sm text-stone-100"
+                />
+              )}
               <div className="space-y-1.5">
                 <select
                   aria-label="Holder 2 Part 1"
@@ -171,15 +223,15 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
                   onChange={(e) => setHolder2Label1(e.target.value as ShareLabel)}
                   className="h-9 w-full rounded-lg border border-stone-700 bg-stone-900 px-2.5 text-xs text-stone-200"
                 >
-                  <option value="A">Part A — Grocery List</option>
-                  <option value="B">Part B — Kitchen Recipe</option>
-                  <option value="C">Part C — Travel Diary</option>
+                  <option value="A">{SHARE_THEME_MAP.A.title}</option>
+                  <option value="B">{SHARE_THEME_MAP.B.title}</option>
+                  <option value="C">{SHARE_THEME_MAP.C.title}</option>
                 </select>
                 <input
                   type="text"
                   value={holder2Text1}
                   onChange={(e) => setHolder2Text1(e.target.value)}
-                  placeholder="Disguised words from first section..."
+                  placeholder="Words under this heading"
                   className="h-10 w-full rounded-lg border border-stone-700 bg-stone-900 px-3 text-sm text-stone-100"
                 />
               </div>
@@ -190,15 +242,15 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
                   onChange={(e) => setHolder2Label2(e.target.value as ShareLabel)}
                   className="h-9 w-full rounded-lg border border-stone-700 bg-stone-900 px-2.5 text-xs text-stone-200"
                 >
-                  <option value="A">Part A — Grocery List</option>
-                  <option value="B">Part B — Kitchen Recipe</option>
-                  <option value="C">Part C — Travel Diary</option>
+                  <option value="A">{SHARE_THEME_MAP.A.title}</option>
+                  <option value="B">{SHARE_THEME_MAP.B.title}</option>
+                  <option value="C">{SHARE_THEME_MAP.C.title}</option>
                 </select>
                 <input
                   type="text"
                   value={holder2Text2}
                   onChange={(e) => setHolder2Text2(e.target.value)}
-                  placeholder="Disguised words from second section..."
+                  placeholder="Words under this heading"
                   className="h-10 w-full rounded-lg border border-stone-700 bg-stone-900 px-3 text-sm text-stone-100"
                 />
               </div>
@@ -217,8 +269,9 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
                 <div>
                   <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
                     <CheckCircle2 className="h-4 w-4" />
-                    Shared Part {splitRecovery.sharedLabel} matched &amp; all Luhn check digits
-                    verified!
+                    {olderCards
+                      ? 'The cards agree. Older cards can miss some mistakes, so test this number.'
+                      : 'The cards belong together and every check passed.'}
                   </p>
                   <p className="mt-2 font-mono text-2xl font-bold tracking-widest text-amber-300">
                     {splitRecovery.secret}
@@ -238,8 +291,8 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
           {/* Input Disguised Text */}
           <section className="space-y-4 rounded-2xl border border-stone-800 bg-[#1a1511] p-5 lg:col-span-6">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-stone-100">Paste Disguised Text</h2>
-              <span className="text-xs text-stone-400">Supports v2 Digit Book &amp; v1 notes</span>
+              <h2 className="text-base font-bold text-stone-100">Type the words from your sheet</h2>
+              <span className="text-xs text-stone-400">One line per row</span>
             </div>
 
             <textarea
@@ -247,10 +300,33 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
               rows={5}
               value={text}
               onChange={(e) => onTextChange(e.target.value)}
-              placeholder="Paste your grocery list, recipe, travel diary, or poem here (e.g. Peak line)..."
+              placeholder="Copy your sheet here, line by line. You can leave the line numbers in."
               className="w-full rounded-xl border border-stone-700/90 bg-stone-950/80 p-3.5 font-editorial text-base text-stone-100 placeholder:font-sans placeholder:text-sm placeholder:text-stone-600 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
             />
 
+            <button
+              type="button"
+              aria-expanded={showMore}
+              onClick={() => setShowMore((v) => !v)}
+              className="text-xs font-medium text-stone-400 underline underline-offset-2 hover:text-amber-300"
+            >
+              {showMore ? 'Hide more options' : 'More options (Playground notes and older sheets)'}
+            </button>
+
+            {showMore && (
+            <select
+              aria-label="Kind of note"
+              value={isPaperBackup ? 'paper' : 'other'}
+              onChange={(e) => onIsPaperBackupChange(e.target.value === 'paper')}
+              className="h-10 w-full rounded-lg border border-stone-700 bg-stone-900 px-2.5 text-xs font-semibold text-stone-200 outline-none focus:border-amber-500"
+            >
+              <option value="paper">Printed Digit Book sheet</option>
+              <option value="other">Playground note or older sheet</option>
+            </select>
+            )}
+
+            {showMore && !isPaperBackup && (
+              <>
             <div className="grid gap-2.5 sm:grid-cols-3">
               <select
                 aria-label="Decoding mode"
@@ -260,8 +336,8 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
                 }
                 className="h-10 rounded-lg border border-stone-700 bg-stone-900 px-2.5 text-xs font-semibold text-stone-200 outline-none focus:border-amber-500"
               >
-                <option value="dense">Dense (Every Consonant)</option>
-                <option value="natural">Natural (1st Consonant)</option>
+                <option value="dense">Every consonant counts</option>
+                <option value="natural">First consonant of each word</option>
               </select>
 
               <select
@@ -272,10 +348,10 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
                 }
                 className="h-10 rounded-lg border border-stone-700 bg-stone-900 px-2.5 text-xs font-semibold text-stone-200 outline-none focus:border-amber-500"
               >
-                <option value="digits">Output: PIN / Digits</option>
-                <option value="alpha36">Output: 36-Symbol (0–9, A–Z)</option>
-                <option value="text">Legacy v1: ASCII Text</option>
-                <option value="hex">Legacy v1: BigInt Hex</option>
+                <option value="digits">Output: numbers</option>
+                <option value="alpha36">Output: letters and numbers</option>
+                <option value="text">Output: any text (first version)</option>
+                <option value="hex">Output: hex (first version)</option>
               </select>
 
               <label className="flex h-10 cursor-pointer items-center justify-between rounded-lg border border-stone-700 bg-stone-900 px-3 text-xs text-stone-200">
@@ -291,7 +367,7 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
 
             <div className="grid gap-2.5 sm:grid-cols-2">
               <label className="flex cursor-pointer items-center justify-between rounded-lg border border-stone-800 bg-stone-950/60 px-3 py-2 text-xs text-stone-300">
-                <span>Per-line check digit (Digit Book)</span>
+                <span>Every line has a check digit</span>
                 <input
                   type="checkbox"
                   checked={effectivePerLine}
@@ -307,8 +383,8 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
                 onChange={(e) => setChecksumOrder(e.target.value as 'v2' | 'v1')}
                 className="h-9 rounded-lg border border-stone-800 bg-stone-950/60 px-2.5 text-xs text-stone-300 outline-none focus:border-amber-500"
               >
-                <option value="v2">v2 Format (check before key)</option>
-                <option value="v1">Legacy v1 Format (check after key)</option>
+                <option value="v2">Normal check order</option>
+                <option value="v1">First-version check order</option>
               </select>
             </div>
 
@@ -333,22 +409,49 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
                 inputMode="numeric"
                 value={config.keyDigits}
                 onChange={(e) => onConfigChange({ keyDigits: e.target.value.replace(/\D/g, '') })}
-                placeholder="Legacy / Puzzle Mod-10 key"
+                placeholder="Puzzle key, if any"
                 className="h-9 rounded-lg border border-stone-800 bg-stone-950/60 px-3 font-mono text-xs text-amber-100 placeholder:font-sans placeholder:text-stone-500 outline-none focus:border-amber-500"
               />
             </div>
+              </>
+            )}
           </section>
 
           {/* Decoded Output & Line-Level Verification */}
           <section className="space-y-4 rounded-2xl border border-stone-800 bg-[#1a1511] p-5 lg:col-span-6">
-            <h2 className="text-base font-bold text-stone-100">Recovered Secret</h2>
+            <h2 className="text-base font-bold text-stone-100">Your code</h2>
 
-            {!decoded.rawDigits ? (
+            {typedOnlyNumbers ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-amber-500/50 bg-amber-950/35 p-4 text-sm text-amber-100"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                <p>
+                  This box needs the <strong>words</strong> from your sheet, such as “Jade, Gin,
+                  Yam”, not numbers. To turn a number into words, use the Digit Book page.
+                </p>
+              </div>
+            ) : isPaperBackup && paper.lines.length > 0 ? (
+              <PaperResult result={paper} />
+            ) : !decoded.rawDigits ? (
               <div className="rounded-xl border border-dashed border-stone-800 py-10 text-center text-sm text-stone-500">
-                Type or paste disguised words on the left to decode them instantaneously.
+                Your code appears here once you type the words.
               </div>
             ) : (
               <>
+                {decoded.checkValid === null && (
+                  <div
+                    role="status"
+                    className="flex items-start gap-2.5 rounded-xl border border-amber-500/50 bg-amber-950/35 p-3 text-xs text-amber-100"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                    <p className="font-semibold">
+                      Not checked for mistakes. If this note was made with a check digit, turn on
+                      “Check digit”, or its last digit will wrongly appear in the code.
+                    </p>
+                  </div>
+                )}
                 {decoded.checkValid !== null && (
                   <div
                     className={`flex items-start gap-2.5 rounded-xl border p-3 text-xs ${
@@ -365,13 +468,13 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
                     <div>
                       {decoded.checkValid ? (
                         <p className="font-semibold">
-                          Luhn Mod-10 checksum verified — zero transcription errors detected!
+                          The check digit fits. This older check can miss some mistakes, so test the code.
                         </p>
                       ) : (
                         <p className="font-semibold">
-                          Typo detected! Checksum failed on{' '}
-                          {effectivePerLine ? `Line ${decoded.failedLines.join(', ')}` : 'this secret'}{' '}
-                          — double-check your handwriting or format settings.
+                          There is a mistake in{' '}
+                          {effectivePerLine ? `Line ${decoded.failedLines.join(', ')}` : 'this note'}.{' '}
+                          Compare it with your paper and check the settings.
                         </p>
                       )}
                     </div>
@@ -402,7 +505,7 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
 
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-stone-300">
-                    Line-by-Line Consonant Extraction
+                    How each line was read
                   </p>
                   <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
                     {decoded.lineResults.map((lr) => {
@@ -464,5 +567,55 @@ export function DecoderView({ text, onTextChange, config, onConfigChange }: Deco
 
       <ConsonantTable tableShift={decoderTab === 'split' ? 0 : config.tableShift} compact />
     </div>
+  );
+}
+
+function PaperResult({ result }: { result: PaperDecodeResult }) {
+  return (
+    <>
+      {result.ok ? (
+        <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-4">
+          <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            Every line passed its check. This is your code:
+          </p>
+          <p className="mt-2 break-all font-mono text-2xl font-bold tracking-wider text-amber-300">
+            {result.secret}
+          </p>
+        </div>
+      ) : (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-rose-500/50 bg-rose-950/35 p-4 text-xs text-rose-200"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          <div className="space-y-1.5">
+            <p className="font-bold">Something does not match, so no code is shown.</p>
+            <p>
+              Check the lines marked below: a word may be wrong, missing or in the wrong place. If
+              they look right, a whole line may be missing or out of order. For a Playground note or
+              an older sheet, open “More options”.
+            </p>
+          </div>
+        </div>
+      )}
+      <ol className="space-y-2">
+        {result.lines.map((line, i) => (
+          <li
+            key={i}
+            className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 text-xs ${
+              line.valid
+                ? 'border-stone-800 bg-stone-950/60 text-stone-300'
+                : 'border-rose-500/45 bg-rose-950/20 text-rose-200'
+            }`}
+          >
+            <span>
+              Line {i + 1}: {line.text}
+            </span>
+            <span className="shrink-0 font-bold">{line.valid ? 'OK' : 'Check this line'}</span>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }

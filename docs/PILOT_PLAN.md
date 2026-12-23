@@ -31,7 +31,7 @@ Aim for a realistic mix—not only software engineers:
    - Have them print their **Digit Book** (or **3 Holder Cards** for a 2-of-3 split) AND separately print the **1-Page Paper Decoder Card**.
    - Ask them to store the Digit Book and Paper Decoder Card in **two separate physical places** (or hand Holder Cards to two family members).
 4. **Paper-Only Recovery Drill (D7):**
-   - Have them run **Run Paper Drill** using *only* their printed pages (on-screen words hidden) and record whether they passed without help.
+   - Have them press **Check my paper** using *only* their printed pages (on-screen words hidden) and record whether they passed without help.
 5. **Log Day-0 Outcomes (No Secrets Recorded):**
    - Completed setup? (`Y/N`)
    - Completed Paper Recovery Drill unassisted? (`Y/N`)
@@ -44,7 +44,7 @@ Aim for a realistic mix—not only software engineers:
 
 At **Day 90**, reach out and ask each family **four questions**:
 1. **Retrieval:** Can you physically locate both your printed Digit Book (or 2 of 3 Holder Cards) and your Paper Decoder Card within 5 minutes? (`Y/N`)
-2. **Zero-App Paper Decode:** Without opening the website, pick one entry and decode it with a pencil using only the printed Paper Decoder Card (including checking the Luhn digit). Did you recover the exact original code? (`Y/N`)
+2. **Zero-App Paper Decode:** Without opening the website, pick one entry and decode it with a pencil using only the printed Paper Decoder Card (including the check digits). Did you recover the exact original code? (`Y/N`)
 3. **Mental Model:** Do you still understand what this protects against (and what it does *not* protect against)? (`Y/N`)
 4. **Keep or Drop:** Would you actually keep this updated for real family recovery keys? (`Y/N` + why)
 

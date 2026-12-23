@@ -23,9 +23,11 @@ import {
   secretToDigits,
   type BackupFormat,
 } from '../core/katapayadi.ts';
+import { CHECK_LENGTH } from '../core/paperFormat.ts';
 import {
   createSplit2of3,
   MAX_SPLIT_DIGITS,
+  SHARE_THEME_MAP,
   type Split2of3Result,
 } from '../core/split2of3.ts';
 import { ConsonantTable } from './ConsonantTable.tsx';
@@ -33,14 +35,16 @@ import { ConsonantTable } from './ConsonantTable.tsx';
 const MAX_BOOK_ENTRIES = 6;
 
 type EntryKind = 'digits' | 'alpha36' | 'split2of3';
-type PairKey = '1+2' | '2+3' | '3+1';
 
 export interface DigitBookEntry {
   id: string;
+  /** Shown on screen only: a name like "Phone PIN" on paper would give the secret away. */
   label: string;
+  /** Harmless heading printed above the words, so the owner can tell entries apart. */
+  paperTitle: string;
   kind: EntryKind;
   theme: DisguiseTheme;
-  /** Kept strictly in React memory (D7: zero localStorage, IndexedDB, cookies, or URL state). */
+  /** Kept strictly in React memory (no localStorage, IndexedDB, cookies, or URL state). */
   normalizedSecret: string;
   notice?: string;
   /** Standard (digits / alpha36) output */
@@ -48,13 +52,29 @@ export interface DigitBookEntry {
   groups?: string[];
   /** 2-of-3 split output */
   split?: Split2of3Result;
-  /** D7: Tracks whether the user printed or transcribed the sheet before running the paper drill */
+  /** Whether this entry has been sent to the printer since its words were made */
   printed: boolean;
-  /** D5: Unverified until paper recovery drill passes */
+  /** True once the paper check passes; printing again resets it, because that is a new sheet. */
   verified: boolean;
-  /** Date & time string recorded when the Paper Recovery Drill passes */
-  verifiedAt?: string;
-  verifiedPairs: Record<PairKey, boolean>;
+}
+
+const CODE_ONLY = /[\s-]/g;
+
+/** The check digits of every line, in reading order. They exist only on the sheet. */
+function expectedCheckDigits(entry: DigitBookEntry): string {
+  const lines = entry.split
+    ? (['A', 'B', 'C'] as const).map((l) => entry.split!.parts[l].digitsWithCheck)
+    : (entry.groups ?? []);
+  return lines.map((l) => l.slice(-CHECK_LENGTH)).join('');
+}
+
+function uniquePaperTitle(theme: DisguiseTheme, entries: DigitBookEntry[]): string {
+  const base = THEMES.find((t) => t.id === theme)!.headerPreview;
+  const used = new Set(entries.map((e) => e.paperTitle));
+  if (!used.has(base)) return base;
+  let n = 2;
+  while (used.has(`${base} ${n}`)) n += 1;
+  return `${base} ${n}`;
 }
 
 const SAMPLE_ENTRIES: { label: string; kind: EntryKind; secret: string; theme: DisguiseTheme }[] = [
@@ -68,12 +88,15 @@ interface DigitBookViewProps {
   entries: DigitBookEntry[];
   onEntriesChange: (entries: DigitBookEntry[]) => void;
   onOpenPaperCard: () => void;
+  /** Clears the Playground and Decode pages too. */
+  onWipeEverything: () => void;
 }
 
 export function DigitBookView({
   entries,
   onEntriesChange,
   onOpenPaperCard,
+  onWipeEverything,
 }: DigitBookViewProps) {
   const [label, setLabel] = useState('');
   const [kind, setKind] = useState<EntryKind>('digits');
@@ -82,15 +105,14 @@ export function DigitBookView({
   const [formError, setFormError] = useState<string | null>(null);
   const [formNotice, setFormNotice] = useState<string | null>(null);
 
-  // Paper-Only Recovery Drill state (D5 + D7)
+  // Paper check state
   const [drillingId, setDrillingId] = useState<string | null>(null);
-  const [drillPair, setDrillPair] = useState<PairKey>('1+2');
   const [drillInput, setDrillInput] = useState('');
+  const [drillChecks, setDrillChecks] = useState('');
   const [drillSharedChecked, setDrillSharedChecked] = useState(false);
   const [drillPaperConfirmed, setDrillPaperConfirmed] = useState(false);
   const [drillFeedback, setDrillFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [drillRetesting, setDrillRetesting] = useState(false);
-  // D7: On-screen reference tables stay collapsed by default so user decodes from printed paper!
   const [showPracticeTables, setShowPracticeTables] = useState(false);
 
   // Print target: either the consolidated Digit Book OR a specific 2-of-3 split's 3 Holder Cards
@@ -133,12 +155,12 @@ export function DigitBookView({
           label: cleanLabel,
           kind: 'split2of3',
           theme: 'grocery',
+          paperTitle: `Number ${split.setNumber}`,
           normalizedSecret: split.secret,
           notice: check.notice,
           split,
           printed: false,
           verified: false,
-          verifiedPairs: { '1+2': false, '2+3': false, '3+1': false },
         };
         onEntriesChange([...entries, entry]);
         setLabel('');
@@ -157,19 +179,25 @@ export function DigitBookView({
       return;
     }
 
-    const solved = solveDigitBookBackup(encoded.digits, format, theme, Date.now() % 100_000);
+    let solved: ReturnType<typeof solveDigitBookBackup>;
+    try {
+      solved = solveDigitBookBackup(encoded.digits, format, theme, Date.now() % 100_000);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not create this backup.');
+      return;
+    }
     const entry: DigitBookEntry = {
       id,
       label: cleanLabel,
       kind,
       theme,
+      paperTitle: uniquePaperTitle(theme, entries),
       normalizedSecret: encoded.normalizedInput,
       notice: encoded.notice,
       lineTexts: solved.lineTexts,
       groups: solved.groups,
       printed: false,
       verified: false,
-      verifiedPairs: { '1+2': false, '2+3': false, '3+1': false },
     };
 
     onEntriesChange([...entries, entry]);
@@ -183,13 +211,13 @@ export function DigitBookView({
       entries.map((entry) => {
         if (entry.id !== id) return entry;
         if (entry.kind === 'split2of3') {
+          const split = createSplit2of3(entry.normalizedSecret);
           return {
             ...entry,
-            split: createSplit2of3(entry.normalizedSecret),
+            split,
+            paperTitle: `Number ${split.setNumber}`,
             printed: false,
             verified: false,
-            verifiedAt: undefined,
-            verifiedPairs: { '1+2': false, '2+3': false, '3+1': false },
           };
         }
         const enc = secretToDigits(entry.normalizedSecret, entry.kind);
@@ -205,13 +233,13 @@ export function DigitBookView({
           groups: solved.groups,
           printed: false,
           verified: false,
-          verifiedAt: undefined,
         };
       }),
     );
     if (drillingId === id) {
       setDrillingId(null);
       setDrillInput('');
+      setDrillChecks('');
       setDrillFeedback(null);
     }
   };
@@ -222,9 +250,10 @@ export function DigitBookView({
   };
 
   const handleClearAllFromMemory = () => {
-    onEntriesChange([]);
+    onWipeEverything();
     setDrillingId(null);
     setDrillInput('');
+    setDrillChecks('');
     setDrillFeedback(null);
     setSecretInput('');
     setLabel('');
@@ -234,141 +263,63 @@ export function DigitBookView({
 
   const startPaperDrill = (entry: DigitBookEntry) => {
     setDrillingId(entry.id);
-    setDrillPair('1+2');
     setDrillInput('');
+    setDrillChecks('');
     setDrillSharedChecked(false);
-    setDrillPaperConfirmed(entry.printed);
+    setDrillPaperConfirmed(false);
     setDrillFeedback(null);
     setDrillRetesting(entry.verified);
     setShowPracticeTables(false);
   };
 
   const handleVerifyDrill = (entry: DigitBookEntry) => {
+    const fail = (text: string) => setDrillFeedback({ ok: false, text });
     if (!drillPaperConfirmed) {
-      setDrillFeedback({
-        ok: false,
-        text: 'D7 rule: Confirm you are reading from your printed (or handwritten) sheet — not the screen — before verifying.',
-      });
+      fail('Tick the box to confirm you are reading from paper, not from the screen.');
       return;
     }
-
-    const cleaned = drillInput.trim().replace(/[\s-]/g, '');
-    if (!cleaned) {
-      setDrillFeedback({
-        ok: false,
-        text:
-          entry.kind === 'alpha36'
-            ? 'Type the letters/numbers you decoded from your printed sheet into the box first.'
-            : 'Type the digits you decoded from your printed sheet into the box first.',
-      });
+    if (entry.kind === 'split2of3' && !drillSharedChecked) {
+      fail('Compare the three cards first, then tick the second box.');
       return;
     }
-
-    if (entry.kind === 'split2of3') {
-      if (!drillSharedChecked) {
-        setDrillFeedback({
-          ok: false,
-          text: 'First compare the shared theme on both printed holder cards and confirm the words match identically.',
-        });
-        return;
-      }
-      if (cleaned === entry.normalizedSecret) {
-        const nextPairs = { ...entry.verifiedPairs, [drillPair]: true };
-        const allPassed = nextPairs['1+2'] && nextPairs['2+3'] && nextPairs['3+1'];
-        const verifiedTimestamp = allPassed
-          ? new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
-          : entry.verifiedAt;
-        onEntriesChange(
-          entries.map((e) =>
-            e.id === entry.id
-              ? {
-                  ...e,
-                  printed: true,
-                  verifiedPairs: nextPairs,
-                  verified: allPassed,
-                  verifiedAt: verifiedTimestamp,
-                }
-              : e,
-          ),
-        );
-        setDrillInput('');
-        setDrillSharedChecked(false);
-        if (allPassed) {
-          setDrillRetesting(false);
-          setDrillFeedback({
-            ok: true,
-            text: 'All 3 printed holder pairs (1+2, 2+3, 3+1) verified from paper! Entry is marked VERIFIED ✓.',
-          });
-        } else {
-          const nextUnverified = (['1+2', '2+3', '3+1'] as PairKey[]).find((p) => !nextPairs[p]);
-          if (nextUnverified) setDrillPair(nextUnverified);
-          setDrillFeedback({
-            ok: true,
-            text: `Pair ${drillPair} verified from paper! Now verify the remaining holder pair(s).`,
-          });
-        }
-      } else {
-        setDrillFeedback({
-          ok: false,
-          text: 'Does not match the original secret. Re-check each printed part’s Luhn digit and (Grocery + Recipe + Travel) mod 10.',
-        });
-      }
+    const code = drillInput.replace(CODE_ONLY, '').toUpperCase();
+    const checks = drillChecks.replace(/\D/g, '');
+    if (!code || !checks) {
+      fail('Fill in both boxes from your paper.');
       return;
     }
-
-    const isMatch =
-      entry.kind === 'alpha36'
-        ? cleaned.toUpperCase() === entry.normalizedSecret
-        : cleaned === entry.normalizedSecret;
-
-    if (isMatch) {
-      const verifiedTimestamp = new Date().toLocaleString([], {
-        dateStyle: 'short',
-        timeStyle: 'short',
-      });
-      onEntriesChange(
-        entries.map((e) =>
-          e.id === entry.id
-            ? { ...e, printed: true, verified: true, verifiedAt: verifiedTimestamp }
-            : e,
-        ),
+    if (code !== entry.normalizedSecret) {
+      fail(
+        entry.groups && code === entry.groups.join('')
+          ? 'Almost! Leave the last two digits of each line out of the code. They go in the second box.'
+          : 'That is not the right code. Work through your paper again, one line at a time.',
       );
-      setDrillRetesting(false);
-      setDrillFeedback({
-        ok: true,
-        text: `Exact match from paper! "${entry.label}" is now marked VERIFIED ✓.`,
-      });
-      setDrillInput('');
-    } else if (
-      entry.kind === 'digits' &&
-      entry.groups &&
-      cleaned === entry.groups.join('')
-    ) {
-      setDrillFeedback({
-        ok: false,
-        text: 'Almost! You included the extra check digit at the end — drop the last check digit on each line and enter only your original secret.',
-      });
-    } else {
-      setDrillFeedback({
-        ok: false,
-        text:
-          entry.kind === 'alpha36'
-            ? `Does not match "${entry.label}". On your printed page: decode each line, drop the final check digit, then look up 2-digit pairs (00–35).`
-            : `Does not match "${entry.label}". On your printed page: verify & drop the final Luhn check digit at the end of each line.`,
-      });
+      return;
     }
+    // The code alone proves nothing, because the owner may know it by heart.
+    if (checks !== expectedCheckDigits(entry)) {
+      fail(
+        'The code is right, but the last two digits do not match. Read them from your paper again, line by line.',
+      );
+      return;
+    }
+    onEntriesChange(entries.map((e) => (e.id === entry.id ? { ...e, verified: true } : e)));
+    setDrillRetesting(false);
+    setDrillInput('');
+    setDrillChecks('');
+    setDrillFeedback(null);
   };
 
   const triggerPrint = (target: 'book' | { splitEntryId: string }) => {
     setPrintMode(target);
-    // Mark printed entries so D7 paper-drill flow knows the sheet has been printed
+    // Every printout is a new sheet that nobody has checked yet.
     onEntriesChange(
       entries.map((entry) => {
         if (target === 'book' && entry.kind !== 'split2of3') {
-          return { ...entry, printed: true };
+          return { ...entry, printed: true, verified: false };
         }
         if (typeof target === 'object' && entry.id === target.splitEntryId) {
-          return { ...entry, printed: true };
+          return { ...entry, printed: true, verified: false };
         }
         return entry;
       }),
@@ -389,7 +340,7 @@ export function DigitBookView({
       ? entries.find((e) => e.id === printMode.splitEntryId && e.split) ?? null
       : null;
 
-  // Explicit 1-click helper when strict D2 validation rejects letters in Digits mode or lowercase in Alphanumeric mode
+  // Explicit 1-click helper when strict validation rejects letters in Digits mode or lowercase in Alphanumeric mode
   const upperSecretCandidate = secretInput.toUpperCase();
   const alpha36Check =
     formError && secretInput.trim() ? secretToDigits(upperSecretCandidate, 'alpha36') : null;
@@ -409,24 +360,21 @@ export function DigitBookView({
 
   return (
     <div className="space-y-5">
-      {/* Honest D6, D7 & D4 Scope Banner (Screen only — NEVER printed) */}
+      {/* Banner (screen only) */}
       <div className="no-print flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-amber-500/30 bg-[#1a1511] p-4">
         <div className="max-w-2xl space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <BookMarked className="h-4 w-4 text-amber-400" />
             <h2 className="text-base font-bold text-stone-100">
-              Verified Digit Book (v2.0) — Memory-Only &amp; Paper-Drilled
+              Digit Book
             </h2>
             <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-              Memory-Only · Zero Disk Storage
+              Nothing is saved
             </span>
           </div>
           <p className="text-xs leading-relaxed text-stone-300">
-            <strong>D6:</strong> Standard Shift +0 only (no personal key/shift).{' '}
-            <strong>D7:</strong> Entries live strictly in RAM (no <code>localStorage</code>,{' '}
-            <code>IndexedDB</code>, cookies, or URL state—closing this tab wipes everything), and
-            the <strong>Recovery Drill hides on-screen words</strong> so you prove you can decode
-            from your <em>printed paper page</em>.
+            Add a code, print it, then check that you can get the code back from the paper. Your
+            codes stay on this page only and are gone when you close it.
           </p>
         </div>
 
@@ -446,18 +394,16 @@ export function DigitBookView({
             className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-stone-700 bg-stone-900 px-3.5 text-xs font-semibold text-stone-200 transition hover:border-amber-500/50 hover:text-amber-200"
           >
             <Printer className="h-3.5 w-3.5" />
-            Separate Decoder Card
+            Decoder Card
           </button>
-          {entries.length > 0 && (
             <button
               type="button"
               onClick={handleClearAllFromMemory}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-950/30 px-3 text-xs font-semibold text-rose-200 transition hover:bg-rose-950/60"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Wipe Memory
+              Wipe Everything
             </button>
-          )}
         </div>
       </div>
 
@@ -520,7 +466,7 @@ export function DigitBookView({
             >
               <span className="block text-xs font-bold">36-Symbol Key (Unsplit)</span>
               <span className="mt-0.5 block text-[11px] opacity-80">
-                1Password / Apple keys (0–9, UPPERCASE A–Z, per-5-char check)
+                1Password / Apple keys (0–9, UPPERCASE A–Z, checked line by line)
               </span>
             </button>
             <button
@@ -540,12 +486,12 @@ export function DigitBookView({
                 2-of-3 Hand Split (≤16 digits)
               </span>
               <span className="mt-0.5 block text-[11px] opacity-80">
-                3 holder cards; any 2 recover via (A+B+C) mod 10; 1 leaks 0 bits
+                3 cards; any 2 give the number back; 1 alone reveals only its length
               </span>
             </button>
           </div>
 
-          {/* D8 Explicit In-App-Only Warning for Unsplit Entries (NEVER printed on disguised sheet!) */}
+          {/* Screen-only warning for unsplit entries */}
           {kind !== 'split2of3' && (
             <div
               role="note"
@@ -554,11 +500,10 @@ export function DigitBookView({
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               <p className="leading-relaxed">
-                <strong>Glance-only obscurity, not cryptographic protection:</strong> Unsplit Digit
-                Book entries use the public Shift +0 table. Anyone who recognizes Katapayadi can
-                decode the sheet if they find it. Store the printed sheet apart from the Paper
-                Decoder Card—or choose <strong>2-of-3 Hand Split</strong> above for real secrecy.{' '}
-                <span className="text-amber-300/80">(This warning is never printed on your sheet.)</span>
+                <strong>Glance-only obscurity, not cryptographic protection:</strong> anyone who
+                finds this sheet and knows the method can read it. Keep it apart from the Decoder
+                Card, or choose <strong>2-of-3 Hand Split</strong> above.{' '}
+                <span className="text-amber-300/80">(This warning is never printed.)</span>
               </p>
             </div>
           )}
@@ -566,7 +511,7 @@ export function DigitBookView({
           <div className="grid gap-3 sm:grid-cols-12">
             <div className="sm:col-span-4">
               <label htmlFor="bk-label" className="mb-1 block text-xs font-medium text-stone-300">
-                Innocent Label / Memo
+                Name (shown on this screen only)
               </label>
               <input
                 id="bk-label"
@@ -574,7 +519,7 @@ export function DigitBookView({
                 maxLength={48}
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
-                placeholder="e.g. Pantry Check #1 or Phone PIN"
+                placeholder="e.g. Phone PIN"
                 className="h-11 w-full rounded-xl border border-stone-700 bg-stone-950 px-3 text-sm text-stone-100 placeholder:text-stone-600 outline-none focus:border-amber-500"
               />
             </div>
@@ -685,25 +630,24 @@ export function DigitBookView({
         </form>
       </section>
 
-      {/* Active Paper-Only Recovery Drill Panel (D5 + D7: hides BOTH original secret AND on-screen words!) */}
+      {/* Paper check: hides both the code and the words on screen */}
       {activeDrillEntry && (
         <section
-          aria-label="Paper Recovery Drill"
+          aria-label="Check your paper"
           className="no-print space-y-4 rounded-2xl border-2 border-amber-500/60 bg-[#1d1711] p-5 shadow-xl"
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
                 <EyeOff className="h-3.5 w-3.5" />
-                Paper-Only Recovery Drill (D7) — Screen Preview Hidden
+                Words hidden on screen
               </div>
               <h3 className="mt-1.5 text-base font-bold text-white">
-                Decode “{activeDrillEntry.label}” From Your Printed Page
+                Get “{activeDrillEntry.label}” back from your paper
               </h3>
               <p className="mt-0.5 text-xs text-stone-300">
-                Both the original secret and the on-screen disguised words are hidden while this
-                drill is open so you prove your actual printed (or handwritten) sheet is legible
-                and error-free.
+                Use only your printed (or handwritten) sheet and the Decoder Card. This proves the
+                paper works before you rely on it.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -726,22 +670,24 @@ export function DigitBookView({
                 onClick={() => setDrillingId(null)}
                 className="rounded-lg border border-stone-700 bg-stone-900 px-3 py-1.5 text-xs font-semibold text-stone-300 hover:text-white"
               >
-                Close Drill
+                Close
               </button>
             </div>
           </div>
 
-          {/* Paper-read confirmation (D7) */}
+          {/* Paper-read confirmation */}
           <div className="rounded-xl border border-stone-700 bg-stone-950/80 p-3.5 text-xs">
             <div className="flex items-start gap-2.5">
               <FileText className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               <div className="space-y-2">
                 <p className="text-stone-200">
                   {activeDrillEntry.kind === 'split2of3'
-                    ? 'Take any two printed Holder Cards, confirm their shared theme section matches word-for-word, decode Parts A, B, and C from paper using your printed Paper Decoder Card (dropping each part’s final Luhn check digit), and add (A + B + C) mod 10.'
-                    : activeDrillEntry.kind === 'alpha36'
-                      ? 'Read your printed Digit Book sheet, decode each line using your printed Paper Decoder Card, verify & drop each line’s final Luhn check digit, and convert 2-digit pairs (00–35) to UPPERCASE A–Z / 0–9.'
-                      : 'Read your printed Digit Book sheet, decode each line using your printed Paper Decoder Card, verify & drop each line’s final Luhn check digit, and enter the recovered digits below.'}
+                    ? 'Lay out all three cards. Turn each of the three sections into digits and set aside the last two digits of each. Then add the three numbers column by column, keeping only the last digit of each sum.'
+                    : `Find “${activeDrillEntry.paperTitle}” on your sheet. Turn each line into digits and set aside the last two digits of each line. ${
+                        activeDrillEntry.kind === 'alpha36'
+                          ? 'Then turn the rest into letters and numbers, two digits at a time.'
+                          : 'The rest is your code.'
+                      }`}
                 </p>
                 <label className="flex cursor-pointer items-center gap-2 font-semibold text-amber-200">
                   <input
@@ -750,68 +696,38 @@ export function DigitBookView({
                     onChange={(e) => setDrillPaperConfirmed(e.target.checked)}
                     className="h-4 w-4 accent-amber-500"
                   />
-                  I am decoding from my printed (or handwritten) sheet, not from the screen.
+                  I am reading from my paper, not from the screen.
                 </label>
               </div>
             </div>
           </div>
 
-          {/* Pair Selector for 2-of-3 Split (still hides on-screen words!) */}
           {activeDrillEntry.kind === 'split2of3' && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-3 gap-2">
-                {(['1+2', '2+3', '3+1'] as PairKey[]).map((pk) => {
-                  const passed = activeDrillEntry.verifiedPairs[pk];
-                  return (
-                    <button
-                      key={pk}
-                      type="button"
-                      onClick={() => {
-                        setDrillPair(pk);
-                        setDrillInput('');
-                        setDrillSharedChecked(false);
-                        setDrillFeedback(null);
-                      }}
-                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
-                        drillPair === pk
-                          ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                          : passed
-                            ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-300'
-                            : 'border-stone-800 bg-stone-950 text-stone-400'
-                      }`}
-                    >
-                      Printed Holders {pk} {passed ? '✓' : '(untested)'}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-stone-800 bg-stone-950/60 px-3 py-2 text-xs text-stone-200">
-                <input
-                  type="checkbox"
-                  checked={drillSharedChecked}
-                  onChange={(e) => setDrillSharedChecked(e.target.checked)}
-                  className="h-4 w-4 accent-amber-500"
-                />
-                I compared the shared theme section on printed Holders {drillPair} by eye and
-                confirmed the words match identically.
-              </label>
-            </div>
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-stone-800 bg-stone-950/60 px-3 py-2 text-xs text-stone-200">
+              <input
+                type="checkbox"
+                checked={drillSharedChecked}
+                onChange={(e) => setDrillSharedChecked(e.target.checked)}
+                className="h-4 w-4 accent-amber-500"
+              />
+              All three cards have the same number at the top, and each section has exactly the same
+              words on both cards that carry it.
+            </label>
           )}
 
-          {/* Once verified, show clear completion + 1-click Next Entry button so you never type the next secret into the wrong box */}
+          {/* Finished: offer the next unchecked entry */}
           {isDrillCompleteView ? (
             <div className="space-y-3 rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-4">
               <div className="flex items-start gap-2.5 text-sm text-emerald-200">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
                 <div>
                   <p className="font-bold">
-                    “{activeDrillEntry.label}” is verified from paper!
+                    “{activeDrillEntry.label}” works from paper!
                   </p>
                   <p className="mt-0.5 text-xs text-emerald-200/80">
                     {nextUnverifiedEntry
-                      ? `Next up: verify “${nextUnverifiedEntry.label}” from your printed page.`
-                      : 'Every entry in your Digit Book is now verified and ready to store safely.'}
+                      ? `Tick the small box on that sheet. Next: “${nextUnverifiedEntry.label}”.`
+                      : 'Tick the small box on that sheet. Every entry now works from paper.'}
                   </p>
                 </div>
               </div>
@@ -823,7 +739,7 @@ export function DigitBookView({
                     className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-bold text-stone-950 transition hover:bg-amber-400"
                   >
                     <ShieldCheck className="h-4 w-4" />
-                    Next: Verify “{nextUnverifiedEntry.label}” →
+                    Next: check “{nextUnverifiedEntry.label}” →
                   </button>
                 ) : (
                   <button
@@ -832,7 +748,7 @@ export function DigitBookView({
                     className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-bold text-stone-950 transition hover:bg-emerald-400"
                   >
                     <CheckCircle2 className="h-4 w-4" />
-                    All Verified — Close Drill
+                    Done
                   </button>
                 )}
                 <button
@@ -843,40 +759,64 @@ export function DigitBookView({
                   }}
                   className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-stone-700 bg-stone-900 px-3.5 text-xs font-semibold text-stone-300 hover:text-white"
                 >
-                  Test “{activeDrillEntry.label}” Again
+                  Check again
                 </button>
               </div>
             </div>
           ) : (
             <>
-              {/* Type Recovered Secret */}
-              <div className="flex flex-wrap gap-2">
-                <input
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={drillInput}
-                  onChange={(e) => setDrillInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleVerifyDrill(activeDrillEntry);
-                    }
-                  }}
-                  placeholder={
-                    activeDrillEntry.kind === 'alpha36'
-                      ? `Type decoded key for "${activeDrillEntry.label}"...`
-                      : `Type decoded digits for "${activeDrillEntry.label}"...`
-                  }
-                  className="h-11 flex-1 rounded-xl border border-stone-700 bg-stone-950 px-3.5 font-mono text-base text-amber-200 placeholder:font-sans placeholder:text-sm placeholder:text-stone-600 outline-none focus:border-amber-500"
-                />
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="min-w-56 flex-1">
+                  <label htmlFor="drill-code" className="mb-1 block text-xs font-medium text-stone-300">
+                    The code you worked out
+                  </label>
+                  <input
+                    id="drill-code"
+                    type="text"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={drillInput}
+                    onChange={(e) => setDrillInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleVerifyDrill(activeDrillEntry);
+                      }
+                    }}
+                    placeholder="From paper"
+                    className="h-11 w-full rounded-xl border border-stone-700 bg-stone-950 px-3.5 font-mono text-base text-amber-200 placeholder:font-sans placeholder:text-sm placeholder:text-stone-600 outline-none focus:border-amber-500"
+                  />
+                </div>
+                <div className="min-w-56 flex-1">
+                  <label htmlFor="drill-checks" className="mb-1 block text-xs font-medium text-stone-300">
+                    {activeDrillEntry.kind === 'split2of3'
+                      ? 'Last two digits of Market List, Soup, Field Notes'
+                      : 'Last two digits of each line, in order'}
+                  </label>
+                  <input
+                    id="drill-checks"
+                    type="text"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={drillChecks}
+                    onChange={(e) => setDrillChecks(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleVerifyDrill(activeDrillEntry);
+                      }
+                    }}
+                    placeholder="e.g. 41 07"
+                    className="h-11 w-full rounded-xl border border-stone-700 bg-stone-950 px-3.5 font-mono text-base text-amber-200 placeholder:font-sans placeholder:text-sm placeholder:text-stone-600 outline-none focus:border-amber-500"
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={() => handleVerifyDrill(activeDrillEntry)}
                   className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-500 px-5 text-xs font-bold text-stone-950 transition hover:bg-emerald-400"
                 >
                   <ShieldCheck className="h-4 w-4" />
-                  Verify Paper Decode
+                  Check
                 </button>
               </div>
 
@@ -900,7 +840,7 @@ export function DigitBookView({
             </>
           )}
 
-          {/* Collapsed by default — encourage using the printed Paper Decoder Card */}
+          {/* Collapsed by default so people try the printed Decoder Card first */}
           <div>
             <button
               type="button"
@@ -908,8 +848,8 @@ export function DigitBookView({
               className="text-xs font-medium text-stone-400 underline underline-offset-2 hover:text-amber-300"
             >
               {showPracticeTables
-                ? 'Hide on-screen tables (use your printed Paper Decoder Card)'
-                : 'Need a peek? Show reference tables on screen'}
+                ? 'Hide the tables'
+                : 'No Decoder Card at hand? Show the tables here'}
             </button>
             {showPracticeTables && (
               <div className="mt-2.5 space-y-2.5">
@@ -942,12 +882,12 @@ export function DigitBookView({
       <section className="no-print space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-stone-200">
-            2. Print Sheet, Then Run Paper Drill ({verifiedCount}/{entries.length} verified)
+            2. Print, then check your paper ({verifiedCount}/{entries.length} checked)
           </h3>
           {entries.length > 0 && verifiedCount < entries.length && (
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300">
               <AlertTriangle className="h-3.5 w-3.5" />
-              Unverified entries print with an UNVERIFIED stamp
+              Not safe to rely on until checked
             </span>
           )}
         </div>
@@ -955,7 +895,7 @@ export function DigitBookView({
         {entries.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-stone-800 bg-stone-950/40 p-8 text-center text-sm text-stone-500">
             No entries in memory yet. Add a numeric PIN, a 36-symbol recovery key, or a 2-of-3 hand
-            split above—then print and prove you can decode it from paper.
+            split above.
           </div>
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
@@ -981,24 +921,20 @@ export function DigitBookView({
                               : 'bg-amber-500/20 text-amber-300'
                           }`}
                         >
-                          {entry.verified ? 'Verified From Paper ✓' : 'Unverified Draft'}
+                          {entry.verified ? 'Checked from paper ✓' : 'Not checked yet'}
                         </span>
                       </div>
                       <p className="mt-0.5 text-[11px] text-stone-400">
                         {entry.kind === 'split2of3'
-                          ? `2-of-3 Replicated Mod-10 Split · Pairs verified: ${
-                              Object.values(entry.verifiedPairs).filter(Boolean).length
-                            }/3`
-                          : entry.kind === 'alpha36'
-                            ? `36-Symbol (0–9, A–Z) · ${entry.lineTexts?.length ?? 0} check-digited line(s)`
-                            : `Numeric · ${entry.lineTexts?.length ?? 0} check-digited line(s)`}
+                          ? `Three cards, all marked “${entry.paperTitle.replace('Number', 'No.')}” on paper`
+                          : `On paper this is “${entry.paperTitle}” · ${entry.lineTexts?.length ?? 0} line(s)`}
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => handleRerollEntry(entry.id)}
-                        title="Generate new disguised words (resets verification)"
+                        title="Generate new disguised words (print and check again afterwards)"
                         className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-800 hover:text-amber-300"
                       >
                         <Shuffle className="h-3.5 w-3.5" />
@@ -1014,21 +950,20 @@ export function DigitBookView({
                     </div>
                   </div>
 
-                  {/* D8 In-app-only glance-obscurity warning badge on every unsplit card */}
+                  {/* Screen-only warning on every unsplit entry */}
                   {entry.kind !== 'split2of3' && (
                     <p className="mt-2 rounded-lg border border-amber-500/25 bg-amber-950/25 px-2.5 py-1.5 text-[11px] text-amber-200/90">
-                      <strong>Unsplit (glance-only obscurity):</strong> Public table offers no
-                      cryptographic protection—keep sheet separate from Paper Card.
+                      Anyone who knows the method can read this sheet. Keep it apart from the Decoder
+                      Card.
                     </p>
                   )}
 
-                  {/* D7: Hide on-screen disguised preview while this entry is in Paper Recovery Drill! */}
+                  {/* Hide the words while this entry is being checked from paper */}
                   {isBeingDrilled ? (
                     <div className="mt-3 flex items-center gap-2 rounded-xl border border-dashed border-amber-500/40 bg-stone-950/80 p-3 text-xs text-amber-200/90">
                       <EyeOff className="h-4 w-4 shrink-0 text-amber-400" />
                       <span>
-                        Disguised words hidden during Paper Recovery Drill — read from your printed
-                        sheet!
+                        Words hidden while you check your paper.
                       </span>
                     </div>
                   ) : entry.kind === 'split2of3' && entry.split ? (
@@ -1062,7 +997,7 @@ export function DigitBookView({
                       }`}
                     >
                       <ShieldCheck className="h-3.5 w-3.5" />
-                      {entry.verified ? 'Re-Run Paper Drill' : 'Run Paper Drill'}
+                      {entry.verified ? 'Check again' : 'Check my paper'}
                     </button>
                     {entry.kind === 'split2of3' && (
                       <button
@@ -1082,56 +1017,34 @@ export function DigitBookView({
         )}
       </section>
 
-      {/* PRINT-ONLY SHEET 1: Consolidated Digit Book (D8: NEVER prints any Katapayadi/obscurity warning!) */}
+      {/* PRINT-ONLY SHEET 1: must read as an ordinary list. No entry names, stamps, formats or
+          version numbers. The empty square is for the owner to tick after checking the paper. */}
       {printMode === 'book' && standardEntries.length > 0 && (
         <article className="print-only-card hidden rounded-2xl bg-white p-6 text-stone-900">
-          <header className="flex items-start justify-between border-b-2 border-stone-900 pb-3">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-stone-600">
-                Personal Notebook · v2.0
-              </p>
-              <h1 className="mt-0.5 font-editorial text-2xl font-bold text-stone-950">
-                NOTES &amp; LISTS
-              </h1>
-            </div>
-            <div className="text-right font-mono text-[11px] text-stone-600">
-              <div>{new Date().toLocaleDateString()}</div>
-            </div>
-          </header>
-
+          <h1 className="border-b-2 border-stone-900 pb-3 font-editorial text-2xl font-bold text-stone-950">
+            Notes &amp; Lists
+          </h1>
           <div className="mt-5 space-y-5">
-            {standardEntries.map((entry, idx) => (
-              <section key={entry.id} className="rounded-xl border border-stone-400 p-4">
+            {standardEntries.map((entry) => (
+              <section key={entry.id} className="break-inside-avoid rounded-xl border border-stone-400 p-4">
                 <div className="flex items-center justify-between gap-2 border-b border-stone-200 pb-2">
                   <h2 className="font-editorial text-base font-bold text-stone-950">
-                    {idx + 1}. {entry.label}
+                    {entry.paperTitle}
                   </h2>
-                  <span className="font-mono text-[11px] font-bold uppercase">
-                    {entry.verified
-                      ? '[VERIFIED ✓]'
-                      : '[UNVERIFIED DRAFT — COMPLETE PAPER DRILL]'}
-                  </span>
+                  <span className="h-3.5 w-3.5 border border-stone-500" />
                 </div>
-                <div className="mt-2.5 space-y-1.5 font-editorial text-lg leading-relaxed text-stone-900">
+                <ol className="mt-2.5 list-decimal space-y-1.5 pl-6 font-editorial text-lg leading-relaxed text-stone-900">
                   {(entry.lineTexts ?? []).map((line, li) => (
-                    <p key={li}>{line}</p>
+                    <li key={li}>{line}</li>
                   ))}
-                </div>
-                <div className="mt-2.5 flex items-center justify-between font-mono text-[10px] text-stone-500">
-                  <span>{entry.kind === 'alpha36' ? 'Format: A36' : 'Format: N10'}</span>
-                  <span>
-                    {entry.verified
-                      ? `[✓] Paper drill checked: ${entry.verifiedAt ?? new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`
-                      : '[ ] Paper drill checked: ____/____/______'}
-                  </span>
-                </div>
+                </ol>
               </section>
             ))}
           </div>
         </article>
       )}
 
-      {/* PRINT-ONLY SHEET 2: 3 Separate 2-of-3 Holder Cards (Themes as implicit labels!) */}
+      {/* PRINT-ONLY SHEET 2: three separate cards. The headings tell the parts apart. */}
       {activeSplitPrint && activeSplitPrint.split && (
         <div className="hidden print:block">
           {activeSplitPrint.split.holders.map((holder) => (
@@ -1139,27 +1052,18 @@ export function DigitBookView({
               key={holder.holderNumber}
               className="print-only-card print-page-break mb-6 rounded-2xl bg-white p-6 text-stone-900"
             >
-              <header className="flex items-start justify-between border-b-2 border-stone-900 pb-3">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-stone-600">
-                    {activeSplitPrint.label} · Copy {holder.holderNumber} of 3
-                  </p>
-                  <h1 className="mt-0.5 font-editorial text-2xl font-bold text-stone-950">
-                    {holder.name} — Personal Notes
-                  </h1>
-                </div>
-                <div className="font-mono text-[11px] font-bold uppercase">
-                  {activeSplitPrint.verified
-                    ? '[ALL 3 PAIRS VERIFIED ✓]'
-                    : '[UNVERIFIED DRAFT — COMPLETE PAPER DRILL]'}
+              <header className="flex items-center justify-between border-b-2 border-stone-900 pb-3">
+                <h1 className="font-editorial text-2xl font-bold text-stone-950">Notes &amp; Lists</h1>
+                <div className="flex items-center gap-3 font-mono text-sm">
+                  <span>No. {holder.setNumber}</span>
+                  <span className="h-3.5 w-3.5 border border-stone-500" />
                 </div>
               </header>
-
               <div className="mt-5 space-y-5">
                 {holder.parts.map((part) => (
                   <section key={part.label} className="rounded-xl border border-stone-400 p-4">
                     <h2 className="font-editorial text-lg font-bold italic text-stone-900">
-                      {THEMES.find((t) => t.id === part.theme)?.headerPreview}
+                      {SHARE_THEME_MAP[part.label].title}
                     </h2>
                     <p className="mt-2 font-editorial text-xl leading-relaxed text-stone-950">
                       {part.disguisedText}
@@ -1167,15 +1071,6 @@ export function DigitBookView({
                   </section>
                 ))}
               </div>
-
-              <footer className="mt-6 flex items-center justify-between border-t border-stone-300 pt-2.5 text-[10px] text-stone-600">
-                <span>Copy {holder.holderNumber} of 3</span>
-                <span>
-                  {activeSplitPrint.verified
-                    ? `[✓] Pair drill checked: ${activeSplitPrint.verifiedAt ?? new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`
-                    : '[ ] Pair drill checked: ____/____/______'}
-                </span>
-              </footer>
             </article>
           ))}
         </div>
@@ -1183,9 +1078,8 @@ export function DigitBookView({
 
       {splitEntries.length > 0 && (
         <p className="no-print text-center text-xs text-stone-500">
-          Tip: Use <strong>Print 3 Holder Cards</strong> on each 2-of-3 split entry to print one
-          dedicated sheet per holder (using Grocery List, Kitchen Recipe, and Travel Diary as
-          implicit Part A / B / C labels).
+          Give the three cards to three different people or places. Any two of them bring the number
+          back.
         </p>
       )}
     </div>
