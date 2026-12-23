@@ -26,6 +26,7 @@ import {
   type DisguiseWordSlot,
 } from '../core/dictionary.ts';
 import {
+  ALPHA36_CHARS,
   annotateWord,
   secretToDigits,
   wordToDigits,
@@ -117,9 +118,24 @@ export function DisguiseStudio({
   const [activeSlotId, setActiveSlotId] = useState<string | null>(null);
   const [customWordInput, setCustomWordInput] = useState('');
 
-  const { digits: rawSecretDigits, notice: inputNotice, error: inputError } = useMemo(
-    () => secretToDigits(secretInput, config.format),
-    [secretInput, config.format],
+  const {
+    digits: rawSecretDigits,
+    normalizedInput,
+    notice: inputNotice,
+    error: inputError,
+  } = useMemo(() => secretToDigits(secretInput, config.format), [secretInput, config.format]);
+
+  const alpha36Breakdown = useMemo(() => {
+    if (config.format !== 'alpha36' || inputError || !normalizedInput) return [];
+    return [...normalizedInput].map((ch) => {
+      const idx = ALPHA36_CHARS.indexOf(ch);
+      return { char: ch, code: String(idx).padStart(2, '0') };
+    });
+  }, [config.format, inputError, normalizedInput]);
+
+  const activeAlpha36Set = useMemo(
+    () => new Set(alpha36Breakdown.map((item) => item.char)),
+    [alpha36Breakdown],
   );
 
   useEffect(() => {
@@ -435,12 +451,23 @@ export function DisguiseStudio({
                   </span>
                 </li>
                 <li>
-                  <strong className="text-stone-100">3. Done!</strong>{' '}
-                  {config.format === 'alpha36'
-                    ? 'Group digits into 2-digit pairs (00–35) on the 36-Symbol Paper Card to get back 0–9 & A–Z.'
-                    : isPureMode
-                      ? 'You only need the disguised words + the 2-row alphabet.'
-                      : `Using your personal Shift +${config.tableShift}${config.keyDigits ? ` & Mod-10 key` : ''}.`}
+                  <strong className="text-stone-100">3. {config.format === 'alpha36' ? 'Pair up 2 digits (00–35)' : 'Done!'}</strong>{' '}
+                  {config.format === 'alpha36' ? (
+                    <>
+                      using the chart below →{' '}
+                      <span className="font-mono font-bold text-amber-300">
+                        {alpha36Breakdown
+                          .slice(0, 10)
+                          .map((item) => `${item.code}=${item.char}`)
+                          .join(' · ')}
+                        {alpha36Breakdown.length > 10 ? ' · …' : ''}
+                      </span>
+                    </>
+                  ) : isPureMode ? (
+                    'You only need the disguised words + the 2-row alphabet.'
+                  ) : (
+                    `Using your personal Shift +${config.tableShift}${config.keyDigits ? ` & Mod-10 key` : ''}.`
+                  )}
                 </li>
               </ol>
             </div>
@@ -852,6 +879,56 @@ export function DisguiseStudio({
         highlightLetter={hoveredCell?.char ?? null}
         compact
       />
+
+      {/* Live 00–35 Letter-to-Number Chart (shown automatically in Letters & Numbers mode) */}
+      {config.format === 'alpha36' && (
+        <section
+          aria-label="36-Symbol Letter-to-Number Chart (00–35)"
+          className="rounded-2xl border border-amber-500/30 bg-[#1a1511] p-4"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-stone-800 pb-2.5">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                Letter-to-Number Chart (00–35)
+              </h3>
+              <p className="mt-0.5 text-[11px] text-stone-400">
+                Katapayadi hides digits (0–9), so each character first gets a 2-digit code:{' '}
+                <strong className="text-stone-200">0–9 = 00–09</strong>, then{' '}
+                <strong className="text-stone-200">A–Z = 10–35</strong> (alphabet position + 9).
+              </p>
+            </div>
+            {alpha36Breakdown.length > 0 && (
+              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                Highlighted = in your secret
+              </span>
+            )}
+          </div>
+
+          <div className="mt-3 grid grid-cols-6 gap-1.5 sm:grid-cols-9 md:grid-cols-12">
+            {[...ALPHA36_CHARS].map((ch, idx) => {
+              const code = String(idx).padStart(2, '0');
+              const isActive = activeAlpha36Set.has(ch);
+              return (
+                <div
+                  key={ch}
+                  className={`flex items-center justify-between rounded-lg border px-2 py-1.5 font-mono text-xs transition ${
+                    isActive
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-100 shadow-sm'
+                      : 'border-stone-800/90 bg-stone-950/60 text-stone-400'
+                  }`}
+                >
+                  <span className={isActive ? 'font-bold text-amber-300' : 'font-bold text-stone-200'}>
+                    {ch}
+                  </span>
+                  <span className={isActive ? 'font-bold text-emerald-300' : 'text-stone-500'}>
+                    {code}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Compact Honest Note */}
       <p className="flex items-start gap-2 rounded-xl border border-stone-800/80 bg-stone-950/40 px-3.5 py-2.5 text-[11px] leading-relaxed text-stone-400">
