@@ -1,18 +1,21 @@
-import { BookOpen, Download, Printer, SearchCode, Sparkles, WifiOff } from 'lucide-react';
+import { BookMarked, BookOpen, Download, Printer, SearchCode, Sparkles, WifiOff } from 'lucide-react';
 import { useState } from 'react';
 import { DecoderView } from './components/DecoderView.tsx';
+import { DigitBookView, type DigitBookEntry } from './components/DigitBookView.tsx';
 import { DisguiseStudio, type SharedCipherConfig } from './components/DisguiseStudio.tsx';
 import { HistoricalPlayground } from './components/HistoricalPlayground.tsx';
 import { PaperCardView } from './components/PaperCardView.tsx';
 import type { DisguiseTheme } from './core/dictionary.ts';
+import { getPristineOfflineHtml } from './core/pristineHtml.ts';
 
-type ActiveTab = 'studio' | 'decode' | 'history' | 'card';
+type ActiveTab = 'studio' | 'book' | 'decode' | 'history' | 'card';
 
 export function App() {
   const [tab, setTab] = useState<ActiveTab>('studio');
   const [secretInput, setSecretInput] = useState('2891');
   const [theme, setTheme] = useState<DisguiseTheme>('travel');
   const [decoderText, setDecoderText] = useState('');
+  const [bookEntries, setBookEntries] = useState<DigitBookEntry[]>([]);
   const [config, setConfig] = useState<SharedCipherConfig>({
     mode: 'dense',
     format: 'digits',
@@ -30,8 +33,12 @@ export function App() {
     setTab('decode');
   };
 
+  /**
+   * D2 Finding #3 fix: downloads the blank pre-mount HTML captured before React
+   * rendered, so zero typed secrets or DOM state are ever written into the file.
+   */
   const handleDownloadOfflineHtml = () => {
-    const html = `<!doctype html>\n${document.documentElement.outerHTML}`;
+    const html = getPristineOfflineHtml();
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -45,7 +52,7 @@ export function App() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      {/* Header (Hidden when printing Paper Card) */}
+      {/* Header (Hidden when printing Paper Card / Digit Book) */}
       <header className="no-print border-b border-stone-800/80 bg-[#120f0c]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <button
@@ -61,7 +68,7 @@ export function App() {
                 Katapayadi
               </span>
               <span className="block text-[11px] font-medium text-stone-400">
-                683 CE Hand-Decodable Secret Disguiser
+                683 CE Hand-Decodable Secret Disguiser &amp; Digit Book (v2.0)
               </span>
             </div>
           </button>
@@ -74,7 +81,7 @@ export function App() {
             <button
               type="button"
               onClick={handleDownloadOfflineHtml}
-              title="Download a self-contained HTML copy to run completely air-gapped with Wi-Fi off"
+              title="Download a clean, blank single-file HTML copy (never includes secrets you typed)"
               className="inline-flex items-center gap-1.5 rounded-xl border border-stone-700 bg-stone-900 px-3 py-1.5 text-xs font-semibold text-stone-200 transition hover:border-amber-500/50 hover:text-amber-200"
             >
               <Download className="h-3.5 w-3.5" />
@@ -90,14 +97,15 @@ export function App() {
         <nav
           role="tablist"
           aria-label="Katapayadi sections"
-          className="no-print mb-6 grid grid-cols-2 gap-1.5 rounded-2xl border border-stone-800 bg-[#181410] p-1.5 sm:grid-cols-4"
+          className="no-print mb-6 grid grid-cols-2 gap-1.5 rounded-2xl border border-stone-800 bg-[#181410] p-1.5 sm:grid-cols-5"
         >
           {(
             [
-              { id: 'studio', label: 'Disguise Studio', icon: Sparkles },
+              { id: 'studio', label: 'Playground', icon: Sparkles },
+              { id: 'book', label: 'Digit Book', icon: BookMarked },
               { id: 'decode', label: 'Decode & Verify', icon: SearchCode },
               { id: 'history', label: '683 CE π Explorer', icon: BookOpen },
-              { id: 'card', label: 'Paper Decoder Card', icon: Printer },
+              { id: 'card', label: 'Paper Card', icon: Printer },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -136,6 +144,14 @@ export function App() {
           />
         )}
 
+        {tab === 'book' && (
+          <DigitBookView
+            entries={bookEntries}
+            onEntriesChange={setBookEntries}
+            onOpenPaperCard={() => setTab('card')}
+          />
+        )}
+
         {tab === 'decode' && (
           <DecoderView
             text={decoderText}
@@ -147,7 +163,7 @@ export function App() {
 
         {tab === 'history' && <HistoricalPlayground />}
 
-        {tab === 'card' && <PaperCardView config={config} />}
+        {tab === 'card' && <PaperCardView />}
 
         {/* Footer (Hidden when printing) */}
         <footer className="no-print mt-auto pt-10 text-center text-xs text-stone-500">

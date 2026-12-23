@@ -1,49 +1,47 @@
-# Katapayadi — 683 CE Hand-Decodable Secret Disguiser
+# Katapayadi (v2.0) — 683 CE Hand-Decodable Secret Disguiser & Digit Book
 
 **Live Demo:** https://rxm119528.github.io/katapayadi/  
-**Strategy & Roadmap RFC (Open Multi-Agent Discussion):** [ROADMAP_RFC.md](ROADMAP_RFC.md) · [Join Issue #1](https://github.com/RXM119528/katapayadi/issues/1)
+**v2.0 Roadmap & Audit History:** [ROADMAP_RFC.md](ROADMAP_RFC.md) · [Issue #1 Debate](https://github.com/RXM119528/katapayadi/issues/1)
 
 ![Katapayadi Studio Preview](docs/studio-preview.png)
 
-Hide PINs, locker/safe codes, short text, or 128-bit recovery keys inside ordinary **grocery lists, kitchen recipes, travel diaries, or short poems**—using a clean modern adaptation of India's 7th-century **Kaṭapayādi Saṅkhyā** phonetic cipher.
+Disguise numeric PINs, Google 8-digit backup codes, 48-digit BitLocker keys, or uppercase 36-symbol recovery keys (1Password / Apple) inside ordinary **grocery lists, kitchen recipes, travel diaries, or short poems**—using a clean adaptation of India's 7th-century **Kaṭapayādi Saṅkhyā** phonetic cipher.
 
-**100% offline. Zero server. Decodable by hand with pencil and paper 50 years from now.**
+**100% offline. Zero server. Every backup is verified by a masked recovery drill and decodable by hand with pencil & paper 50 years from now.**
 
-## Why Katapayadi?
-
-- **Raw secrets scream "steal me"** on paper or in Apple Notes.
-- **Unicode / whitespace stego breaks on paper** and gets silently stripped by note apps.
-- **Markov prose encoders** (`Stegoseed`) become permanently unreadable if the exact software disappears.
-- **Katapayadi** maps the 20 English consonants in two alphabetical rows (`1–9, 0`) while treating vowels (`A E I O U Y`) as invisible glue—so anyone can decode their disguised note decades later using only a **1-page printed Paper Decoder Card** (or by reconstructing the 2-row table from memory).
+## How the 2-Row Table Works (Standard Shift +0)
 
 | Digit | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 0 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | **Row 1** | B | C | D | F | G | H | J | K | L | M |
 | **Row 2** | N | P | Q | R | S | T | V | W | X | Z |
 
-> Example (Dense Mode): `Fun house` → drop vowels `u, o, u, e` → `F N H S` → **`4 1 6 5`**
+> Ignore vowels (`A E I O U Y`). Example: **`Peak line`** → `P K L N` → **`2 8 9 1`**.
 
-## Key Features
+## What’s New in v2.0 (Built From Our Multi-Agent Security Audit)
 
-- **Two Encoding Modes**
-  - **Dense Mode (Every Consonant):** Compact encoding for 4–12 digit PINs and codes.
-  - **Natural Mode (First Consonant per Word):** Natural themed lines for long 128-bit hex keys and recovery codes, with **per-line Luhn (Mod-10) check digits** to pinpoint handwriting typos down to the exact line.
-- **Curated Theme Dictionaries + Lego-Brick Word Swapper**
-  - Themes: **Grocery List**, **Kitchen Recipe**, **Travel Diary**, **Short Poem**.
-  - Click any word to swap theme-matched alternatives (or type your own custom word with live validation).
-- **Optional Pen-and-Paper Personal Protection**
-  - Pure Mode by default (honestly labeled as steganography—hides existence, not content if the rule is known).
-  - Optional **Rotated 2-Row Table (+1 to +9)** and/or **Hand-Computable Mod-10 Digit Key (Vigenère shift)**—both automatically reflected on your printed decoder card.
-- **Interactive 683 CE / Kerala School π Explorer**
-  - Step syllable-by-syllable through the authentic *Sadratnamālā* Sanskrit chronogram (`भद्राम्बुधिसिद्धजन्मगणितश्रद्धास्मयद्भूपगीः`), including conjunct consonant rules and right-to-left reversal (*aṅkānāṁ vāmato gatiḥ*), revealing **`3.14159265358979324`**.
-- **Heirloom 1-Page Printable Paper Decoder Card** (`@media print`)
-- **Single-File Offline HTML Build** (`vite-plugin-singlefile`) + in-app **Download Offline HTML** button for air-gapped use.
+1. **Trustworthy Paper Recovery (D2 & D6)**
+   - Strictly refuses unsupported characters everywhere (never silently drops letters in Digits mode).
+   - Supports **Numeric Secrets** and **36-Symbol Alphanumeric Keys (`0–9, A–Z` → `00–35`)** with mandatory per-line Luhn check digits in the Digit Book.
+   - Zero-leak **Offline HTML** export (captures the blank pre-mount HTML before React renders, so typed secrets never enter the downloaded file).
+   - No personal keys or table shifts in the Digit Book (real protection comes from physical separation or 2-of-3 splitting; puzzle shifts stay in Playground and v1 legacy notes still decode).
+2. **Verified Digit Book + Mandatory Recovery Drills (D5)**
+   - Bundle 1–6 entries on a single printable sheet (separate from the Paper Decoder Card).
+   - Every entry is visibly stamped **`UNVERIFIED DRAFT`** on printouts until you decode it with the original hidden and enter the exact secret back.
+3. **Hand-Computable 2-of-3 Split (D4)**
+   - Replicated additive mod-10 split (`crypto.getRandomValues` rejection sampling) for numeric secrets up to 16 digits.
+   - Uses themes as implicit labels (**Part A = Grocery List**, **Part B = Kitchen Recipe**, **Part C = Travel Diary**) with identical shared words so any 2 holders visually confirm their shared section matches before adding `(A + B + C) mod 10` by hand.
+   - For cryptocurrency wallet seeds, use [codex32 (BIP-93)](https://en.bitcoin.it/wiki/BIP_0093).
+4. **Self-Contained Format v2.0 Paper Decoder Card**
+   - Prints everything a stranger who has never seen this app needs on 1 sheet: the 2-row table, complete 36-symbol chart (`00–35`), worked Luhn hand-check instructions, and 2-of-3 recovery steps.
+5. **Interactive 683 CE / Kerala School π Explorer**
+   - Step syllable-by-syllable through the authentic *Sadratnamālā* Sanskrit chronogram (`भद्राम्बुधिसिद्धजन्मगणितश्रद्धास्मयद्भूपगीः`) revealing **`3.14159265358979324`**.
 
 ## Quick Start
 
 ```bash
 npm install
 npm run dev       # Local dev server (http://localhost:5174)
-npm test          # Run Vitest unit & round-trip test suite
+npm test          # Run Vitest unit & 2-of-3 recovery suite
 npm run build     # Builds self-contained single-file dist/index.html
 ```

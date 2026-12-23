@@ -1,7 +1,10 @@
 import {
+  applyDigitKey,
+  buildVerifiedGroups,
   computeLuhnCheckDigit,
   wordToDigitNatural,
   wordToDigitsDense,
+  type BackupFormat,
   type EncodingMode,
 } from './katapayadi.ts';
 
@@ -363,6 +366,8 @@ export interface SolveOptions {
   mode: EncodingMode;
   theme: DisguiseTheme;
   tableShift?: number;
+  /** Optional Playground personal Mod-10 key — applied AFTER check digits (v2 order). */
+  keyDigits?: string;
   useCheckDigits?: boolean;
   seed?: number;
   wordsPerNaturalLine?: number;
@@ -379,6 +384,7 @@ export function solveDisguise(options: SolveOptions): DisguiseSolution {
     mode,
     theme,
     tableShift = 0,
+    keyDigits = '',
     useCheckDigits = true,
     seed = 42,
     wordsPerNaturalLine = 5,
@@ -399,16 +405,30 @@ export function solveDisguise(options: SolveOptions): DisguiseSolution {
 
   const rng = makeRng(seed);
   const usedWords = new Set<string>();
+  const cleanKey = keyDigits.replace(/\D/g, '');
 
   if (mode === 'natural') {
     const index = buildNaturalIndex(theme, tableShift);
     const lines: DisguiseWordSlot[][] = [];
     const allSlots: DisguiseWordSlot[] = [];
     let encodedDigitsWithChecks = '';
+    let keyCursor = 0;
 
     for (let offset = 0, lineIndex = 0; offset < cleanDigits.length; offset += wordsPerNaturalLine, lineIndex += 1) {
       const chunk = cleanDigits.slice(offset, offset + wordsPerNaturalLine);
-      const lineDigits = useCheckDigits ? chunk + computeLuhnCheckDigit(chunk) : chunk;
+      const linePreKey = useCheckDigits ? chunk + computeLuhnCheckDigit(chunk) : chunk;
+      // v2 order (Finding #5 fix): compute Luhn check digit BEFORE applying personal Mod-10 key!
+      let lineDigits = linePreKey;
+      if (cleanKey) {
+        let shifted = '';
+        for (let i = 0; i < linePreKey.length; i += 1) {
+          const d = Number(linePreKey[i]);
+          const k = Number(cleanKey[(keyCursor + i) % cleanKey.length]);
+          shifted += String((d + k) % 10);
+        }
+        keyCursor += linePreKey.length;
+        lineDigits = shifted;
+      }
       encodedDigitsWithChecks += lineDigits;
 
       const lineSlots: DisguiseWordSlot[] = [];
@@ -443,10 +463,11 @@ export function solveDisguise(options: SolveOptions): DisguiseSolution {
     };
   }
 
-  // Dense Mode: DP segmentation over (cleanDigits + optional Luhn check digit)
-  const targetDigits = useCheckDigits
+  // Dense Mode: compute Luhn check digit BEFORE applying personal key (Finding #5 fix)
+  const preKeyDigits = useCheckDigits
     ? cleanDigits + computeLuhnCheckDigit(cleanDigits)
     : cleanDigits;
+  const targetDigits = cleanKey ? applyDigitKey(preKeyDigits, cleanKey, 'encode') : preKeyDigits;
   const index = buildDenseIndex(theme, tableShift);
   const n = targetDigits.length;
   const maxChunkLen = 6;
@@ -518,5 +539,41 @@ export function solveDisguise(options: SolveOptions): DisguiseSolution {
     lines,
     encodedDigitsWithChecks: targetDigits,
     plainText: formatSolutionPlainText(lines, theme),
+  };
+}
+
+/**
+ * Encodes a Digit Book backup entry (D2 & D6: always Shift +0, no personal key,
+ * mandatory Luhn check digit per group/line so transcription errors pinpoint the exact line).
+ */
+export function solveDigitBookBackup(
+  rawDigits: string,
+  format: BackupFormat,
+  theme: DisguiseTheme,
+  seed = 42,
+): {
+  groups: string[];
+  lineTexts: string[];
+  plainText: string;
+} {
+  const groups = buildVerifiedGroups(rawDigits, format);
+  const lineTexts = groups.map((groupWithCheck, idx) => {
+    const sol = solveDisguise({
+      digits: groupWithCheck,
+      mode: 'dense',
+      theme,
+      tableShift: 0,
+      useCheckDigits: false, // check digit is already appended to each group!
+      seed: seed + idx * 31,
+    });
+    return sol.slots
+      .map((s, si) => formatSlotWord(s.word, si === 0, theme))
+      .join(theme === 'grocery' ? ', ' : ' ');
+  });
+
+  return {
+    groups,
+    lineTexts,
+    plainText: lineTexts.join('\n'),
   };
 }

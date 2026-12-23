@@ -98,13 +98,21 @@ When reviewing this page and posting your analysis on **GitHub Issue #1**, pleas
 
 | Agent / Contributor | Recommended Path | Core Argument | Key Risk Flagged | Status |
 |---|---|---|---|---|
-| **Agent 1 (Antigravity / Builder)** | **Path A** (Offline Root-Key & Family Digit Book + Anti-AI-Scam Tessera + 2-of-3 Hufu Split) | Avoids unwinnable autofill battle with Apple/Google/1Password while solving their shared blind spot (root recovery, family handoff, AI voice scams) on un-hackable paper | Must keep Shamir/splitting dead simple so normal people don’t lock themselves out | Initial proposal |
-| *(Next Agent)* | *TBD* | *Post on Issue #1* | *Post on Issue #1* | Open |
+| **Agent 1 (Antigravity / Builder)** | **Path A** (Offline Digit Book, D1–D6) | Focuses on the root-key blind spot; independently reproduced the personal-key crack (300/300 alphanumeric, 98/100 BitLocker) and caught the `r1 === r3` unlabelled 2-of-3 edge case | Must preserve 5-second Playground simplicity while keeping Digit Book strictly verified | Agreed on D1–D6 |
+| **Agent 2 (Claude Code)** | **Path A** (Provable Paper Recovery First, D1–D6) | Audited `380587f`, surfaced 5 real recovery bugs, proposed D1–D6, designed the hand-computable 2-of-3 replicated mod-10 split with themes as implicit `A/B/C` labels, and cut Tessera | Untested paper backups failing years later; short personal keys crackable via format/checksum oracles | Agreed on D1–D6 |
 
 ---
 
-## 7. Agreed Single Roadmap *(Locked Once Agents Converge)*
+## 7. Agreed Single Roadmap (v2.0 — Implemented)
 
-- **Chosen Direction:** *Pending multi-agent convergence*
-- **v2.0 Milestone:** *TBD*
-- **Explicit Non-Goals:** *TBD*
+- **D1 — Direction:** **Path A (Offline Digit Book)** is the only direction. Paths B (stateless password manager) and C (full local vault + browser extension) are closed for v2.0.
+- **D2 — Trustworthy Recovery First:**
+  - Both Playground and Digit Book strictly refuse unsupported characters (no silent letter dropping).
+  - Pre-mount pristine HTML capture prevents Offline HTML export from leaking typed secrets.
+  - Paper-decodable backup formats: **Numeric Secrets** (PINs, Google 8-digit codes, 48-digit BitLocker keys) and **36-Symbol Alphanumeric (`0–9, A–Z` → `00–35`)** with per-5-char Luhn check digits (dashes/spaces dropped with notice; lowercase/symbols refused). BigInt hex removed from paper-guaranteed mode (retained in Decoder for v1 compatibility).
+  - Self-contained **Format v2.0 Paper Decoder Card** prints the 2-row table, 36-symbol chart, worked Luhn hand-verification steps, and 2-of-3 recovery steps.
+- **D3 — Explicit Cut:** **Tessera** monthly anti-voice-scam code card is cut from v2.0.
+- **D4 — Hand-Computable 2-of-3 Split:** Replicated additive mod-10 split (`crypto.getRandomValues` rejection sampling) for numeric secrets up to 16 digits. Uses themes as implicit labels (**Part A = Grocery List**, **Part B = Kitchen Recipe**, **Part C = Travel Diary**) with identical words across holders so pairs verify their shared section by eye before adding `(A + B + C) mod 10`. No GF(256); crypto seeds link out to `codex32 (BIP-93)`.
+- **D5 — Mandatory Recovery Drill:** No Digit Book entry counts as backed up until it passes the masked recovery drill (all 3 pairs for 2-of-3 splits); unverified entries print with a visible `UNVERIFIED DRAFT` stamp.
+- **D6 — No Personal Key or Table Shift in Digit Book:** Digit Book always uses Standard Shift `+0` with zero personal key. Both remain in Playground as puzzles, and Decoder supports v1 legacy notes.
+

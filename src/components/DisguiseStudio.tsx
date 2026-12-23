@@ -27,7 +27,6 @@ import {
 } from '../core/dictionary.ts';
 import {
   annotateWord,
-  applyDigitKey,
   secretToDigits,
   wordToDigits,
   type EncodingMode,
@@ -88,10 +87,10 @@ const PRESETS: {
     useCheckDigits: false,
   },
   {
-    label: '128-Bit Key (Advanced)',
-    value: '9f86d081884c7d659a2feaa0c55ad015',
-    format: 'hex',
-    mode: 'natural',
+    label: 'Alphanumeric (A3K9X)',
+    value: 'A3K9X',
+    format: 'alpha36',
+    mode: 'dense',
     theme: 'recipe',
     useCheckDigits: true,
     openAdvanced: true,
@@ -119,32 +118,28 @@ export function DisguiseStudio({
   const [activeSlotId, setActiveSlotId] = useState<string | null>(null);
   const [customWordInput, setCustomWordInput] = useState('');
 
-  const { digits: rawSecretDigits, error: inputError } = useMemo(
+  const { digits: rawSecretDigits, notice: inputNotice, error: inputError } = useMemo(
     () => secretToDigits(secretInput, config.format),
     [secretInput, config.format],
-  );
-
-  const shiftedDigits = useMemo(
-    () => applyDigitKey(rawSecretDigits, config.keyDigits, 'encode'),
-    [rawSecretDigits, config.keyDigits],
   );
 
   useEffect(() => {
     setCustomOverrides({});
     setActiveSlotId(null);
-  }, [shiftedDigits, config.mode, theme, config.tableShift, config.useCheckDigits, seed]);
+  }, [rawSecretDigits, config.keyDigits, config.mode, theme, config.tableShift, config.useCheckDigits, seed]);
 
   const baseSolution = useMemo(
     () =>
       solveDisguise({
-        digits: shiftedDigits,
+        digits: rawSecretDigits,
         mode: config.mode,
         theme,
         tableShift: config.tableShift,
+        keyDigits: config.keyDigits,
         useCheckDigits: config.useCheckDigits,
         seed,
       }),
-    [shiftedDigits, config.mode, theme, config.tableShift, config.useCheckDigits, seed],
+    [rawSecretDigits, config.keyDigits, config.mode, theme, config.tableShift, config.useCheckDigits, seed],
   );
 
   const resolvedLines: DisguiseWordSlot[][] = useMemo(
@@ -250,13 +245,13 @@ export function DisguiseStudio({
         <section className="space-y-4 rounded-2xl border border-stone-800 bg-[#1a1511] p-5 lg:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-stone-100">1. Type Any Number</h2>
+              <h2 className="text-base font-bold text-stone-100">1. Quick Playground</h2>
               <p className="text-xs text-stone-400">
-                Try a fake PIN or favorite year—everything stays in your browser.
+                5-second visual demo — use <strong>Digit Book</strong> for verified real backups.
               </p>
             </div>
-            <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-              Offline
+            <span className="shrink-0 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
+              Demo Mode
             </span>
           </div>
 
@@ -282,15 +277,16 @@ export function DisguiseStudio({
                 spellCheck={false}
                 autoComplete="off"
                 placeholder={
-                  config.format === 'hex'
-                    ? 'e.g. 9f86d081884c7d659a2feaa0c55ad015'
+                  config.format === 'alpha36'
+                    ? 'e.g. A3K9X-M2P7Q (UPPERCASE A–Z & 0–9)'
                     : 'e.g. meet9pm'
                 }
                 className="w-full rounded-xl border border-stone-700/90 bg-stone-950/80 px-3.5 py-2.5 font-mono text-base text-amber-100 placeholder:text-stone-600 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
               />
             )}
 
-            {inputError && <p className="text-xs text-rose-400">{inputError}</p>}
+            {inputError && <p role="alert" className="text-xs text-rose-400">{inputError}</p>}
+            {inputNotice && !inputError && <p className="text-xs text-amber-300/90">{inputNotice}</p>}
           </div>
 
           {/* Quick 1-Click Presets */}
@@ -397,12 +393,11 @@ export function DisguiseStudio({
                 {/* Input Format */}
                 <div className="space-y-1.5">
                   <span className="font-semibold text-stone-300">Secret Format</span>
-                  <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-stone-800 bg-stone-950 p-1">
+                  <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-stone-800 bg-stone-950 p-1">
                     {(
                       [
-                        { id: 'digits', label: 'PIN / Digits' },
-                        { id: 'text', label: 'Short Text' },
-                        { id: 'hex', label: 'Hex / Key' },
+                        { id: 'digits', label: 'PIN / Digits (0–9)' },
+                        { id: 'alpha36', label: '36-Symbol (0–9, A–Z)' },
                       ] as const
                     ).map((fmt) => (
                       <button
@@ -465,11 +460,15 @@ export function DisguiseStudio({
                   />
                 </label>
 
-                {/* Personal Paper Protection */}
+                {/* Personal Puzzle Shift (Playground only — D6) */}
                 <div className="space-y-2.5 border-t border-stone-800 pt-3">
                   <p className="flex items-center gap-1.5 font-semibold text-amber-300">
                     <Lock className="h-3.5 w-3.5" />
-                    Make Your Own Private Table (Optional)
+                    Puzzle Shift (Playground Only — Not Cryptographic)
+                  </p>
+                  <p className="text-[11px] text-stone-400">
+                    Short keys &amp; shifts can be brute-forced on long notes. For real backups, use{' '}
+                    <strong>Digit Book</strong> + physical separation or <strong>2-of-3 Split</strong>.
                   </p>
 
                   <div className="space-y-1">

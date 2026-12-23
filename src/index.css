@@ -20,7 +20,7 @@
   }
 }
 
-/* Crisp black-on-white heirloom print layout for the 1-Page Paper Decoder Card */
+/* Crisp black-on-white heirloom print layout for Paper Card, Digit Book, and 2-of-3 Holder Cards */
 @media print {
   @page {
     size: portrait;
@@ -47,5 +47,15 @@
     max-width: 100% !important;
     margin: 0 !important;
     padding: 20px !important;
+  }
+
+  .print-page-break {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .print-page-break:last-child {
+    break-after: auto;
+    page-break-after: auto;
   }
 }

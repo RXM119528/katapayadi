@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { solveDisguise, THEMES } from '../src/core/dictionary.ts';
+import { solveDigitBookBackup, solveDisguise, THEMES } from '../src/core/dictionary.ts';
 import {
   applyDigitKey,
   computeLuhnCheckDigit,
@@ -10,24 +10,129 @@ import {
   wordToDigitsDense,
 } from '../src/core/katapayadi.ts';
 import { decodeSadratnamalaPi } from '../src/core/sanskritPi.ts';
+import { createSplit2of3, recoverFromTwoHolders } from '../src/core/split2of3.ts';
 
-describe('Katapayadi core cipher', () => {
+describe('Katapayadi v2.0 core cipher & strict validation (D2)', () => {
   it('maps English consonants accurately using the 2-row table', () => {
     expect(wordToDigitsDense('Fun house')).toBe('4165');
-    expect(wordToDigitsDense('Rents')).toBe('4165');
+    expect(wordToDigitsDense('Peak line')).toBe('2891');
     expect(wordToDigitsDense('Bananas, Ripe, Tea, Ham')).toBe('111542660');
   });
 
-  it('computes and verifies Luhn Mod-10 check digits', () => {
-    const check = computeLuhnCheckDigit('4165');
-    expect(verifyLuhn(`4165${check}`)).toBe(true);
-    // Flip a digit -> fails
-    expect(verifyLuhn(`4166${check}`)).toBe(false);
-    // Transpose adjacent digits -> fails
-    expect(verifyLuhn(`4615${check}`)).toBe(false);
+  it('refuses unsupported characters instead of silently dropping them (Finding #1)', () => {
+    const badDigits = secretToDigits('A3-7KQ9XZ-M2P', 'digits');
+    expect(badDigits.error).toBeDefined();
+    expect(badDigits.digits).toBe('');
+
+    const spacedDigits = secretToDigits('4829-1037', 'digits');
+    expect(spacedDigits.error).toBeUndefined();
+    expect(spacedDigits.digits).toBe('48291037');
+    expect(spacedDigits.notice).toContain('removed');
+
+    const badLowerAlpha = secretToDigits('A3k9X', 'alpha36');
+    expect(badLowerAlpha.error).toContain('Lowercase');
+
+    const badSymbolAlpha = secretToDigits('A3K9X!', 'alpha36');
+    expect(badSymbolAlpha.error).toContain('Unsupported');
   });
 
-  it('round-trips hex keys (preserving leading zeros) and printable ASCII text', () => {
+  it('round-trips 36-symbol alphanumeric keys (0-9, A-Z -> 00-35) with per-5-char Luhn checks', () => {
+    const onePasswordSample = 'A3-7KQ9XZ-M2P7Q-8R4T1-W6N5B';
+    const enc = secretToDigits(onePasswordSample, 'alpha36');
+    expect(enc.error).toBeUndefined();
+    expect(enc.normalizedInput).toBe('A37KQ9XZM2P7Q8R4T1W6N5B');
+    expect(enc.notice).toContain('Dashes');
+
+    const backup = solveDigitBookBackup(enc.digits, 'alpha36', 'recipe', 77);
+    expect(backup.lineTexts.length).toBe(5); // 23 chars -> 5 groups of up to 5 chars
+
+    const decoded = decodeDisguisedText(backup.plainText, {
+      mode: 'dense',
+      tableShift: 0,
+      useCheckDigits: true,
+      perLineCheck: true,
+    });
+    expect(decoded.ok).toBe(true);
+    expect(decoded.checkValid).toBe(true);
+    expect(digitsToSecret(decoded.secretDigits, 'alpha36').value).toBe('A37KQ9XZM2P7Q8R4T1W6N5B');
+
+    // Corrupt Line 3 -> pinpoints exact line 3
+    const lines = backup.plainText.split('\n');
+    lines[2] = `Zebra ${lines[2]}`;
+    const corrupted = decodeDisguisedText(lines.join('\n'), {
+      mode: 'dense',
+      tableShift: 0,
+      useCheckDigits: true,
+      perLineCheck: true,
+    });
+    expect(corrupted.ok).toBe(false);
+    expect(corrupted.failedLines).toEqual([3]);
+  });
+
+  it('computes and verifies Luhn Mod-10 check digits', () => {
+    const check = computeLuhnCheckDigit('2891');
+    expect(check).toBe('0');
+    expect(verifyLuhn('28910')).toBe(true);
+    expect(verifyLuhn('28920')).toBe(false);
+    expect(verifyLuhn('29810')).toBe(false);
+  });
+
+  it('supports v2 pre-key check digits AND legacy v1 post-key notes', () => {
+    const secret = '01234567894165';
+    const key = '314';
+
+    // v2 order (check computed BEFORE applying key) across all themes, modes & shifts
+    for (const theme of THEMES) {
+      for (const mode of ['dense', 'natural'] as const) {
+        for (let shift = 0; shift <= 9; shift += 1) {
+          const solution = solveDisguise({
+            digits: secret,
+            mode,
+            theme: theme.id,
+            tableShift: shift,
+            keyDigits: key,
+            useCheckDigits: true,
+            seed: 100 + shift,
+          });
+
+          const decoded = decodeDisguisedText(solution.plainText, {
+            mode,
+            tableShift: shift,
+            keyDigits: key,
+            useCheckDigits: true,
+            perLineCheck: mode === 'natural',
+            checksumOrder: 'v2',
+          });
+
+          expect(decoded.ok).toBe(true);
+          expect(decoded.checkValid).toBe(true);
+          expect(decoded.secretDigits).toBe(secret);
+        }
+      }
+    }
+
+    // Legacy v1 note: key applied BEFORE check digit
+    const v1Shifted = applyDigitKey('4165', '314', 'encode');
+    const v1Note = solveDisguise({
+      digits: v1Shifted,
+      mode: 'dense',
+      theme: 'grocery',
+      tableShift: 2,
+      useCheckDigits: true,
+    });
+    const decodedV1 = decodeDisguisedText(v1Note.plainText, {
+      mode: 'dense',
+      tableShift: 2,
+      keyDigits: '314',
+      useCheckDigits: true,
+      perLineCheck: false,
+      checksumOrder: 'v1',
+    });
+    expect(decodedV1.ok).toBe(true);
+    expect(decodedV1.secretDigits).toBe('4165');
+  });
+
+  it('round-trips legacy v1 hex keys and ASCII text cleanly in Decoder', () => {
     const hexWithLeadingZeros = '009f86d081884c7d659a2feaa0c55ad0';
     const asDigits = secretToDigits(hexWithLeadingZeros, 'hex');
     expect(asDigits.error).toBeUndefined();
@@ -39,74 +144,66 @@ describe('Katapayadi core cipher', () => {
     expect(digitsToSecret(textDigits.digits, 'text').value).toBe(textSecret);
   });
 
-  it('encodes and decodes across all 4 themes, both modes, all 10 table shifts, and personal mod-10 key', () => {
-    const secret = '01234567894165';
-    const key = '314';
-    const shiftedSecret = applyDigitKey(secret, key, 'encode');
-
-    for (const theme of THEMES) {
-      for (const mode of ['dense', 'natural'] as const) {
-        for (let shift = 0; shift <= 9; shift += 1) {
-          const solution = solveDisguise({
-            digits: shiftedSecret,
-            mode,
-            theme: theme.id,
-            tableShift: shift,
-            useCheckDigits: true,
-            seed: 100 + shift,
-          });
-
-          const decoded = decodeDisguisedText(solution.plainText, {
-            mode,
-            tableShift: shift,
-            keyDigits: key,
-            useCheckDigits: true,
-            perLineCheck: mode === 'natural',
-          });
-
-          expect(decoded.ok).toBe(true);
-          expect(decoded.checkValid).toBe(true);
-          expect(decoded.secretDigits).toBe(secret);
-        }
-      }
-    }
-  });
-
-  it('pinpoints the exact corrupted line when a typo occurs in Natural Mode', () => {
-    const secret = '123456789012345'; // 3 lines of 5 digits + 1 check digit each
-    const solution = solveDisguise({
-      digits: secret,
-      mode: 'natural',
-      theme: 'recipe',
-      tableShift: 0,
-      useCheckDigits: true,
-    });
-
-    const lines = solution.plainText.split('\n');
-    expect(lines.length).toBe(3);
-
-    // Deliberately corrupt first consonant of the first word on Line 2
-    lines[1] = `Zebra ${lines[1]!.split(' ').slice(1).join(' ')}`;
-    // Ensure Zebra actually changed the first digit of line 2
-    const originalFirstDigit = solution.lines[1]![0]!.digits;
-    if (originalFirstDigit === '0') {
-      lines[1] = `Basil ${lines[1]!.split(' ').slice(1).join(' ')}`;
-    }
-
-    const decoded = decodeDisguisedText(lines.join('\n'), {
-      mode: 'natural',
-      tableShift: 0,
-      useCheckDigits: true,
-      perLineCheck: true,
-    });
-
-    expect(decoded.ok).toBe(false);
-    expect(decoded.failedLines).toEqual([2]);
-  });
-
   it('decodes the authentic Kerala School Sadratnamala Sanskrit verse to exact pi (17 decimals)', () => {
     const pi = decodeSadratnamalaPi();
     expect(pi.forwardDigits).toBe('423979853562951413');
     expect(pi.formattedPi).toBe('3.14159265358979324');
+  });
+});
+
+describe('2-of-3 hand-computable replicated mod-10 split (D4)', () => {
+  it('recovers the exact secret from all 3 holder pairs with identical shared words', () => {
+    const samples = ['5', '2891', '0000', '849201', '48291037', '1234567890123456'];
+    for (const secret of samples) {
+      const split = createSplit2of3(secret);
+      const [h1, h2, h3] = split.holders;
+
+      // Verify identical shared text on both holders carrying each part
+      expect(h1.parts[1].disguisedText).toBe(h2.parts[0].disguisedText); // Part B
+      expect(h2.parts[1].disguisedText).toBe(h3.parts[0].disguisedText); // Part C
+      expect(h3.parts[1].disguisedText).toBe(h1.parts[0].disguisedText); // Part A
+
+      for (const [x, y] of [
+        [h1, h2],
+        [h2, h3],
+        [h3, h1],
+      ] as const) {
+        const res = recoverFromTwoHolders(x, y);
+        expect(res.ok).toBe(true);
+        expect(res.sharedWordsMatch).toBe(true);
+        expect(res.secret).toBe(secret);
+      }
+    }
+  });
+
+  it('enforces numeric-only and <= 16 digit cap', () => {
+    expect(() => createSplit2of3('12345678901234567')).toThrow(/16 digits/);
+    expect(() => createSplit2of3('A123')).toThrow(/numeric/);
+  });
+
+  it('catches holders mixed from two different print runs', () => {
+    const run1 = createSplit2of3('849201');
+    let run2 = createSplit2of3('849201');
+    while (run1.parts.B.digits === run2.parts.B.digits) {
+      run2 = createSplit2of3('849201');
+    }
+    const mixed = recoverFromTwoHolders(run1.holders[0], run2.holders[1]);
+    expect(mixed.ok).toBe(false);
+    expect(mixed.error).toContain('does NOT match');
+  });
+
+  it('handles the r1 === r3 edge case cleanly via explicit Part A/B/C theme labels', () => {
+    // Construct manual edge case: secret=5, A=2, B=1, C=2 (check digits: 2->6, 1->8, 2->6)
+    const partA = solveDisguise({ digits: '2', mode: 'dense', theme: 'grocery', useCheckDigits: true }).plainText;
+    const partB = solveDisguise({ digits: '1', mode: 'dense', theme: 'recipe', useCheckDigits: true }).plainText;
+    const partC = solveDisguise({ digits: '2', mode: 'dense', theme: 'travel', useCheckDigits: true }).plainText;
+
+    const h1 = { parts: [{ label: 'A' as const, disguisedText: partA }, { label: 'B' as const, disguisedText: partB }] };
+    const h2 = { parts: [{ label: 'B' as const, disguisedText: partB }, { label: 'C' as const, disguisedText: partC }] };
+
+    const recovered = recoverFromTwoHolders(h1, h2);
+    expect(recovered.ok).toBe(true);
+    expect(recovered.sharedLabel).toBe('B');
+    expect(recovered.secret).toBe('5');
   });
 });
