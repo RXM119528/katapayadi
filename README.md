@@ -1,7 +1,7 @@
 # Katapayadi (v2.0) — 683 CE Hand-Decodable Secret Disguiser & Digit Book
 
 **Live Demo:** https://rxm119528.github.io/katapayadi/  
-**v2.0 Roadmap & Audit History:** [ROADMAP_RFC.md](ROADMAP_RFC.md) · [Issue #1 Debate](https://github.com/RXM119528/katapayadi/issues/1)
+**v2.0 Roadmap & Docs:** [ROADMAP_RFC.md](ROADMAP_RFC.md) · [10-Family Pilot Plan (D9)](docs/PILOT_PLAN.md) · [Security Evaluation (D10)](docs/SECURITY_EVALUATION.md) · [Issue #1](https://github.com/RXM119528/katapayadi/issues/1)
 
 ![Katapayadi Studio Preview](docs/studio-preview.png)
 

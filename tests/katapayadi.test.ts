@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { solveDigitBookBackup, solveDisguise, THEMES } from '../src/core/dictionary.ts';
 import {
@@ -205,5 +207,44 @@ describe('2-of-3 hand-computable replicated mod-10 split (D4)', () => {
     expect(recovered.ok).toBe(true);
     expect(recovered.sharedLabel).toBe('B');
     expect(recovered.secret).toBe('5');
+  });
+});
+
+describe('D7 & D8 security and privacy guardrails', () => {
+  const srcDir = resolve(process.cwd(), 'src');
+
+  function collectTsFiles(dir: string): string[] {
+    const out: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...collectTsFiles(full));
+      else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) out.push(full);
+    }
+    return out;
+  }
+
+  it('D7: keeps Digit Book strictly in memory with zero browser storage or URL state', () => {
+    const forbidden = /\b(localStorage|sessionStorage|indexedDB)\s*\.|\bdocument\.cookie\b|\bhistory\.(pushState|replaceState)\b/;
+    for (const file of collectTsFiles(srcDir)) {
+      const stripped = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+      expect(stripped, `${file} must not persist data to browser storage or URL`).not.toMatch(forbidden);
+    }
+  });
+
+  it('D8: shows glance-obscurity warning in-app only and never prints it on disguised sheets', () => {
+    const digitBookSrc = readFileSync(join(srcDir, 'components', 'DigitBookView.tsx'), 'utf8');
+    const printMarker = '{/* PRINT-ONLY SHEET 1:';
+    const splitIdx = digitBookSrc.indexOf(printMarker);
+    expect(splitIdx).toBeGreaterThan(0);
+
+    const screenSection = digitBookSrc.slice(0, splitIdx);
+    const printSection = digitBookSrc.slice(splitIdx).replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+
+    // Explicit warning appears in screen-only UI
+    expect(screenSection).toContain('Glance-only obscurity, not cryptographic protection');
+    // Printed disguised sheets NEVER mention Katapayadi or obscurity warnings
+    expect(printSection.toLowerCase()).not.toContain('katapayadi');
+    expect(printSection.toLowerCase()).not.toContain('obscurity');
+    expect(printSection.toLowerCase()).not.toContain('cryptographic');
   });
 });
